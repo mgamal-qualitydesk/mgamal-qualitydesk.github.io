@@ -934,7 +934,7 @@ async function mrlGz(path){const r=await req('/storage/v1/object/authenticated/'
 async function mrlLoad(){if(MRLD)return MRLD;const [eu,ref,gso]=await Promise.all([mrlGz('ref/mrl_eu.json.gz'),mrlGz('ref/mrl_ref.json.gz'),mrlGz('ref/mrl_gso.json.gz')]);
  const mm=new Map();eu.m.forEach(r=>mm.set(r[0]+'|'+r[1],r));const sid=new Map(eu.s.map(s=>[s[0],s]));MRLD={eu,ref,gso,mm,sid,pi:new Map(eu.p.map((p,i)=>[p[0],i])),pn:new Map(eu.p.map(p=>[p[0],p[1]]))};return MRLD}
 const mrlPclean=n=>n.replace(/\s*\(\d\)/g,'');
-function mrlOptions(){const D=MRLD;const P=D.eu.p.filter(p=>!/^\d{4}000$/.test(p[0])||D.ref.map[p[0]]).filter(p=>!/^Others/.test(p[1]));
+function mrlOptions(){const D=MRLD;const P=D.eu.p.filter(p=>!/^\d{4}000$/.test(p[0])||D.ref.map[p[0]]).filter(p=>!/^Others/.test(p[1])||(D.ref.map[p[0]]&&D.ref.map[p[0]].ar));
  const po=P.map(p=>{const m=D.ref.map[p[0]];return `<option value="${esc(mrlPclean(p[1])+(m&&m.ar?' | '+m.ar:'')+' ['+p[0]+']')}">`}).join('');
  const eo=D.ref.pest.map((e,i)=>`<option value="${esc(e.n.slice(0,70)+' ['+i+']')}" label="${esc(e.al.join(', '))}">`).join('');return [po,eo]}
 function mrlFindP(v){v=(v||'').trim();let m=v.match(/\[(\d{7})\]/);if(m)return m[1];const q=v.toLowerCase();if(!q)return null;
