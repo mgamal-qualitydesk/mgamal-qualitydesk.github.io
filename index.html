@@ -43,8 +43,8 @@ label{font-size:13px;color:#555;display:block;margin-top:8px}
 const SB='https://sveeodfkamulioteaswz.supabase.co',KEY='sb_publishable_fGP6CNFXTke2k5pXyOwswQ_7v3kFTra',BUCKET='qd-files',MAXMB=50;
 const AREAS=[
  ['attn','تنبيهات الانتهاء'],['suppliers','الموردين والاستلام'],['docs','المستندات والإجراءات'],['calib','المعايرة'],
- ['training','التدريب'],['complaints','شكاوى العملاء'],['ncr','حالات عدم المطابقة'],['audit','التدقيق'],['trace','التتبع'],['haccp','الهاسب'],['specs','المواصفات'],['iaudit','التدقيق الداخلي'],['objectives','الأهداف'],['pest','المكافحة'],['swabs','المسحات الميكروبية'],['cleaning','النظافة والتعقيم'],['certs','شهادات الشركة'],['policies','التعليمات والسياسات'],['log','سجل التغييرات']];
-const BASEAREAS=AREAS.slice();const AREA_REC={some:f=>AREAS.filter(a=>!['attn','log'].includes(a[0])).some(f)};
+ ['training','التدريب'],['complaints','شكاوى العملاء'],['ncr','حالات عدم المطابقة'],['audit','التدقيق'],['trace','التتبع'],['haccp','الهاسب'],['specs','المواصفات'],['mrl','حدود المتبقيات MRL'],['iaudit','التدقيق الداخلي'],['objectives','الأهداف'],['pest','المكافحة'],['swabs','المسحات الميكروبية'],['cleaning','النظافة والتعقيم'],['certs','شهادات الشركة'],['policies','التعليمات والسياسات'],['log','سجل التغييرات']];
+const BASEAREAS=AREAS.slice();const AREA_REC={some:f=>AREAS.filter(a=>!['attn','log','mrl'].includes(a[0])).some(f)};
 function rebuildAreas(){AREAS.length=0;BASEAREAS.slice(0,-1).forEach(a=>AREAS.push(a));DB.sections.forEach(c=>AREAS.push([c.key,c.name]));AREAS.push(BASEAREAS[BASEAREAS.length-1])}
 const STATUS={draft:'مسودة',review:'تحت المراجعة',approved:'معتمد',open:'مفتوح',closed:'مغلق',expired:'منتهي'};
 const DOCSTAT=['draft','review','approved'],CASESTAT=['open','closed'];
@@ -540,6 +540,7 @@ function render(){publishAttn();drawNav();
   main.innerHTML+=`<p class="muted">التنبيه بيظهر قبل الانتهاء بعدد الأيام المحدد في كل سجل (الافتراضي 30 يوم).</p>`;return}
  if(area=='log'){main.innerHTML=`<div class="card"><table>${DB.log.map(l=>`<tr><td>${esc(new Date(l.t).toLocaleString('en-GB').slice(0,16))}</td><td>${esc(l.m)}</td></tr>`).join('')||'<tr><td>مفيش تغييرات</td></tr>'}</table></div>`;return}
  if(area=='audit'){auditView();return}
+ if(area=='mrl'){mrlView();return}
  const brs=DB.branches.filter(b=>b.area==area&&!b.parent);if(br!='all'&&br!='none'&&!brs.some(b=>b.id==br)){br='all';sbr=null}
  const kids=br!='all'&&br!='none'?kidsOf(br):[];if(sbr&&sbr!='self'&&!kids.some(k=>k.id==sbr))sbr=null;
  const inBr=(x,id)=>descIds(id).includes(x.branch);
@@ -660,7 +661,7 @@ function brOptsOld(a,sel){return '<option value="">بدون فرع</option>'+DB.
 function secChg(){$('e8').innerHTML=brOpts($('e7').value,'')}
 function edit(id){const x=id?DB.records.find(r=>r.id==id):{title:'',date:today(),notes:'',extra:'',expires:'',remind_days:30,area:(AREA_REC.some(z=>z[0]==area)?area:'suppliers'),branch:(sbr&&sbr!='self'?sbr:(br!='all'&&br!='none'?br:null))};
  const lock=id&&(x.area=='docs'||vs(x).length>0);
- show(`<h3>${id?'تعديل':'سجل جديد'}</h3><label>القسم${lock?' (المستندات والإجراءات: مقفول)':''}</label><select id="e7" onchange="secChg()"${lock?' disabled':''}>${AREAS.filter(a=>!['attn','log','audit'].includes(a[0])||a[0]==x.area).map(a=>`<option value="${a[0]}"${a[0]==x.area?' selected':''}>${esc(a[1])}</option>`).join('')}</select><label>الفرع</label><select id="e8">${brOpts(x.area,x.branch)}</select><label>العنوان</label><input id="e1" value="${esc(x.title)}">
+ show(`<h3>${id?'تعديل':'سجل جديد'}</h3><label>القسم${lock?' (المستندات والإجراءات: مقفول)':''}</label><select id="e7" onchange="secChg()"${lock?' disabled':''}>${AREAS.filter(a=>!['attn','log','mrl','audit'].includes(a[0])||a[0]==x.area).map(a=>`<option value="${a[0]}"${a[0]==x.area?' selected':''}>${esc(a[1])}</option>`).join('')}</select><label>الفرع</label><select id="e8">${brOpts(x.area,x.branch)}</select><label>العنوان</label><input id="e1" value="${esc(x.title)}">
  <label>التاريخ</label><input id="e2" type="date" value="${x.date||''}"><label>تفاصيل (مثلا الدرجة أو رقم الشهادة)</label><input id="e3" value="${esc(x.extra)}">
  <label>تاريخ الانتهاء (لو فيه، مثلا شهادة أو معايرة)</label><input id="e5" type="date" value="${x.expires||''}">
  <label>نبهني قبل الانتهاء بكام يوم</label><input id="e6" type="number" min="0" max="365" value="${x.remind_days??30}">
@@ -921,12 +922,58 @@ function recvCSV(){const rs=DB.records.filter(r=>r.data&&r.data.type);if(!rs.len
  const lines=[cols.map(q).join(',')].concat(rs.map(r=>cols.map(c=>q(c=='serial'?r.data.serial:c=='type'?FORMS[r.data.type].name:c=='date'?r.date:r.data.v[c])).join(',')));
  const b=new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='receiving-'+today()+'.csv';a.click()}
 // ---------- audit pack
-function auditView(){const reqs=AREAS.filter(z=>!['attn','log','audit'].includes(z[0])).map(z=>[z[1],z[0]]);
+function auditView(){const reqs=AREAS.filter(z=>!['attn','log','mrl','audit'].includes(z[0])).map(z=>[z[1],z[0]]);
  main.innerHTML=attnBox()+`<div class="card"><b>حزمة التدقيق</b><p class="muted">الجدول بيعرض الحالة المسجلة فقط. وجود مرفق لا يثبت المطابقة، المراجعة مطلوبة.</p><table><tr><th>المتطلب</th><th>سجلات</th><th>معتمد/مقفول</th><th>محتاج متابعة</th></tr>`+
  reqs.map(([n,a])=>{const row=(nm,r,ind)=>{const ok=r.filter(x=>['approved','closed'].includes(x.status)&&expState(x)!='expired').length;return `<tr><td style="${ind?'padding-right:'+(ind*18)+'px;color:#666':''}">${ind?'↳ ':''}${esc(nm)}</td><td>${r.length}</td><td class="ok">${ok}</td><td class="${r.length-ok?'warn':''}">${r.length-ok}</td></tr>`},all=DB.records.filter(x=>x.area==a);return row(n,all,false)+DB.branches.filter(b=>b.area==a&&!b.parent).map(b=>row(b.name,all.filter(x=>descIds(b.id).includes(x.branch)),1)+kidsOf(b.id).map(k=>row(k.name,all.filter(x=>x.branch==k.id),2)).join('')).join('')}).join('')+`</table></div>`
  +`<div class="card"><b>تنبيهات حالة</b>`+(DB.records.filter(x=>['expired','open','review'].includes(x.status)).map(x=>`<div>${tag(x.status)} ${esc(x.title)}</div>`).join('')||'<p class="muted">مفيش</p>')+`</div>`
  +`<div class="row"><button class="btn" onclick="edit()">+ سجل تدقيق</button></div>`+DB.records.filter(x=>x.area=='audit').map(card).join('')}
 $('exp').onclick=()=>{const b=new Blob([JSON.stringify({exported:nowS(),records:DB.records,log:DB.log,branches:DB.branches,sections:DB.sections},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='qd-backup-'+today()+'.json';a.click()};
+// ---------- MRL lookup (EU / US-EPA / GSO)
+let MRLD=null,mrlSel={p:'',e:''};
+async function mrlGz(path){const r=await req('/storage/v1/object/authenticated/'+BUCKET+'/'+path);const ds=new DecompressionStream('gzip');return JSON.parse(await new Response(r.body.pipeThrough(ds)).text())}
+async function mrlLoad(){if(MRLD)return MRLD;const [eu,ref,gso]=await Promise.all([mrlGz('ref/mrl_eu.json.gz'),mrlGz('ref/mrl_ref.json.gz'),mrlGz('ref/mrl_gso.json.gz')]);
+ const mm=new Map();eu.m.forEach(r=>mm.set(r[0]+'|'+r[1],r));const sid=new Map(eu.s.map(s=>[s[0],s]));MRLD={eu,ref,gso,mm,sid,pi:new Map(eu.p.map((p,i)=>[p[0],i])),pn:new Map(eu.p.map(p=>[p[0],p[1]]))};return MRLD}
+const mrlPclean=n=>n.replace(/\s*\(\d\)/g,'');
+function mrlOptions(){const D=MRLD;const P=D.eu.p.filter(p=>!/^\d{4}000$/.test(p[0])||D.ref.map[p[0]]).filter(p=>!/^Others/.test(p[1]));
+ const po=P.map(p=>{const m=D.ref.map[p[0]];return `<option value="${esc(mrlPclean(p[1])+(m&&m.ar?' | '+m.ar:'')+' ['+p[0]+']')}">`}).join('');
+ const eo=D.ref.pest.map((e,i)=>`<option value="${esc(e.n.slice(0,70)+' ['+i+']')}" label="${esc(e.al.join(', '))}">`).join('');return [po,eo]}
+function mrlFindP(v){v=(v||'').trim();let m=v.match(/\[(\d{7})\]/);if(m)return m[1];const q=v.toLowerCase();if(!q)return null;
+ const L=MRLD.eu.p.filter(p=>{const a=(MRLD.ref.map[p[0]]||{}).ar||'';return (mrlPclean(p[1]).toLowerCase().includes(q)||a.includes(q))&&!/^Others/.test(p[1])});return L.length==1?L[0][0]:null}
+function mrlFindE(v){v=(v||'').trim();let m=v.match(/\[(\d+)\]\s*$/);if(m)return +m[1];const q=v.toLowerCase();if(!q)return null;
+ const L=[];MRLD.ref.pest.forEach((e,i)=>{if(e.n.toLowerCase().includes(q)||e.al.some(a=>a.toLowerCase().includes(q))||e.gso.some(a=>a.toLowerCase().replace(/\s/g,'').includes(q.replace(/\s/g,''))))L.push(i)});return L.length==1?L[0]:null}
+function mrlCell(h,cls){return `<td class="${cls||''}" style="vertical-align:top;padding:8px;border:1px solid #ddd">${h}</td>`}
+function mrlEU(code,e){const D=MRLD,pi=D.pi.get(code);let h='';let found=0;
+ e.eu.forEach(rid=>{const r=D.mm.get(pi+'|'+rid);if(!r)return;found++;const rn=D.eu.r.find(x=>x[0]==rid)[1];
+  h+=`<div style="margin-bottom:8px"><b style="font-size:18px">${esc(r[2])}</b> ${/^No MRL/.test(r[2])?'':'mg/kg'}<div class="muted">${esc(rn.slice(0,90))}</div><div class="muted">${esc(D.eu.ann[r[3]])} · ${esc(D.eu.regs[r[4]])} · ساري من ${esc(r[5])}</div></div>`});
+ if(!found)h=`<div><b style="font-size:18px">0.01 mg/kg</b> <span class="muted">(القيمة الافتراضية)</span></div><div class="muted">مفيش حد مسجل للصنف ده مع المبيد ده في قاعدة الاتحاد الأوروبي، فبتتطبق القيمة الافتراضية 0.01 حسب المادة 18 من لائحة (EC) 396/2005. دي قاعدة مش قيمة مسجلة.</div>`;
+ return h+`<div class="muted" style="margin-top:6px">المصدر: EU Pesticides Database (DG SANTE open data) · سحب ${esc(D.eu.pulled)}</div>`}
+function mrlAS(e){const D=MRLD;const L=e.sub.map(id=>D.sid.get(id)).filter(Boolean);if(!L.length)return '<div class="muted">مفيش مادة فعالة مربوطة بالمبيد ده في قاعدة الاتحاد الأوروبي (ممكن يكون تعريف متبقيات مش مادة فعالة).</div>';
+ return L.slice(0,8).map(s=>`<div style="margin-bottom:6px"><b>${esc(s[1])}</b><div><span class="${s[2]=='Approved'?'ok':s[2]=='Not approved'?'bad':''}" style="font-weight:700">${esc({'Approved':'معتمدة','Not approved':'غير معتمدة','Pending':'قيد الدراسة'}[s[2]]||s[2])}</span></div><div class="muted">اعتماد: ${esc(s[3]||'-')} · انتهاء: ${esc(s[4]||'-')}</div></div>`).join('')+(L.length>8?`<div class="muted">+${L.length-8} مواد أخرى</div>`:'')+`<div class="muted">المصدر: EU Pesticides Database · سحب ${esc(D.eu.pulled)}</div>`}
+function mrlUS(code,e){const D=MRLD,m=D.ref.map[code];if(!m)return '<div class="muted">الصنف ده لسه مش متربط بأسماء المحاصيل الأمريكية. القيمة الأوروبية بس متاحة.</div>';
+ if(!e.us.length)return `<div><b>مش لاقي قيمة</b></div><div class="muted">المبيد ده مش موجود في 40 CFR 180 (مفيش tolerance له). لو مفيش tolerance، أي متبقي بيعتبر مخالف في أمريكا.</div><div class="muted">eCFR بتاريخ ${esc(D.ref.meta.us.asof)}</div>`;
+ const gc=/group\s*\(?\s*([0-9]+(?:-[0-9]+)?[A-Z]?)/i;let direct=[],grp=[],exc=0;
+ e.us.forEach(pn=>(D.ref.us[pn]||[]).forEach(r=>{const com=r[0];if(m.u.includes(com))direct.push([pn,r]);else{const g=com.match(gc);if(g&&m.uc.includes(g[1])){if(/except|excluding/i.test(com))exc++;else grp.push([pn,r])}}}));
+ if(!direct.length&&!grp.length)return `<div><b>مش لاقي قيمة</b></div><div class="muted">مفيش tolerance للصنف (${esc(m.u.join('، ')||'—')}) مع المبيد ده في 40 CFR 180${exc?` (فيه ${exc} حدود جروب باستثناءات، راجع القسم)`:''}. لو مفيش tolerance، أي متبقي بيعتبر مخالف.</div><div class="muted">eCFR بتاريخ ${esc(D.ref.meta.us.asof)}</div>`;
+ const row=([pn,r],t)=>`<div style="margin-bottom:6px"><b style="font-size:18px">${esc(r[1])} ppm</b><div class="muted">${esc(r[0])}${t?' (جروب)':''}${e.us.length>1?' · '+esc(pn):''}</div><div class="muted">40 CFR §${esc(r[2])} ${esc(r[3]||'')}</div></div>`;
+ return direct.map(x=>row(x,0)).join('')+grp.map(x=>row(x,1)).join('')+(exc?`<div class="muted">فيه ${exc} حدود جروب باستثناءات، راجع القسم.</div>`:'')+`<div class="muted">المصدر: EPA tolerances, 40 CFR Part 180 · eCFR بتاريخ ${esc(D.ref.meta.us.asof)}</div>`}
+function mrlGSO(code,e){const D=MRLD,m=D.ref.map[code];if(!m)return '<div class="muted">الصنف ده لسه مش متربط بأسماء GSO.</div>';
+ const src='GSO 382:2021 (طبعة 01/07/2021)';if(!e.gso.length)return `<div><b>مش لاقي قيمة</b></div><div class="muted">المبيد ده مش موجود في جدول GSO 382:2021.</div><div class="muted">المصدر: ${src}</div>`;
+ let h='',n=0;e.gso.forEach(sn=>(D.gso.gso[sn]||[]).forEach(r=>{const d=m.g.includes(r[0]),f=m.gf.includes(r[0]);if(d||f){n++;h+=`<div style="margin-bottom:6px"><b style="font-size:18px">${esc(r[1])} mg/kg</b><div class="muted">${esc(r[0])}${f&&!d?' (جروب)':''}</div>${r[2]?`<div class="muted">${esc(r[2])}</div>`:''}<div class="muted">صفحة ${r[3]} · ${esc(sn)}</div></div>`}}));
+ if(!n)h=`<div><b>مش لاقي قيمة</b></div><div class="muted">مفيش حد للصنف ده مع المبيد ده في جدول GSO 382:2021 (بحثت عن: ${esc(m.g.concat(m.gf).join('، ')||'—')}).</div>`;
+ return h+`<div class="muted">المصدر: ${src}</div>`}
+function mrlShow(){const D=MRLD,code=mrlFindP($('mp').value),ei=mrlFindE($('me').value),out=$('mout');
+ if(!code||ei==null){out.innerHTML='<p class="muted">اختار الصنف والمبيد من القايمة.</p>';return}
+ const e=D.ref.pest[ei],pm=D.ref.map[code];
+ out.innerHTML=`<div class="card"><b>${esc(mrlPclean(D.pn.get(code)))}</b>${pm&&pm.ar?' · '+esc(pm.ar):''} — <b>${esc(e.n.slice(0,90))}</b>${e.al.length?`<div class="muted">يشمل: ${esc(e.al.join('، '))}</div>`:''}</div>
+ <div style="overflow:auto"><table style="width:100%;border-collapse:collapse"><tr><th style="padding:8px;border:1px solid #ddd">الاتحاد الأوروبي (EU) MRL</th><th style="padding:8px;border:1px solid #ddd">المادة الفعالة (EU)</th><th style="padding:8px;border:1px solid #ddd">أمريكا (EPA/FDA)</th><th style="padding:8px;border:1px solid #ddd">دول الخليج (GSO)</th></tr><tr>${mrlCell(mrlEU(code,e))}${mrlCell(mrlAS(e))}${mrlCell(mrlUS(code,e))}${mrlCell(mrlGSO(code,e))}</tr></table></div>
+ <p class="muted">القيم مأخوذة من المصادر الرسمية وقت السحب المكتوب تحت كل قيمة. الحدود بتتغير، راجع المصدر قبل أي قرار.</p>`}
+async function mrlView(){main.innerHTML='<div class="card">جاري تحميل بيانات الحدود القصوى...</div>';
+ try{await mrlLoad()}catch(e){main.innerHTML='<div class="card warn">تعذر تحميل البيانات: '+esc(e.message)+'</div>';return}
+ const [po,eo]=mrlOptions();
+ main.innerHTML=`<div class="card"><h3 style="margin-top:0">الحدود القصوى للمتبقيات (MRL)</h3><div class="muted">اكتب اسم الصنف واسم المبيد (إنجليزي أو عربي للصنف) واختار من القايمة.</div>
+ <label>الصنف</label><input id="mp" list="mpl" placeholder="مثال: سبانخ أو Spinaches" style="width:100%" value="${esc(mrlSel.p)}"><datalist id="mpl">${po}</datalist>
+ <label>المبيد</label><input id="me" list="mel" placeholder="مثال: Acetamiprid" style="width:100%" value="${esc(mrlSel.e)}"><datalist id="mel">${eo}</datalist></div><div id="mout"></div>`;
+ const f=()=>{mrlSel={p:$('mp').value,e:$('me').value};mrlShow()};$('mp').oninput=f;$('me').oninput=f;$('mp').onchange=f;$('me').onchange=f;f()}
 // ---------- auth
 // ---------- restricted recorder (receiving inspection reports only)
 const RCV_RE=/^(chem|bags|carton|sacks|ppe|fresh:|frozen:)/;
