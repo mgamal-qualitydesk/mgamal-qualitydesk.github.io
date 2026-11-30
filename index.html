@@ -933,6 +933,7 @@ let MRLD=null,mrlSel={p:'',e:''};
 async function mrlGz(path){const r=await req('/storage/v1/object/authenticated/'+BUCKET+'/'+path);const ds=new DecompressionStream('gzip');return JSON.parse(await new Response(r.body.pipeThrough(ds)).text())}
 async function mrlLoad(){if(MRLD)return MRLD;const [eu,ref,gso]=await Promise.all([mrlGz('ref/mrl_eu.json.gz'),mrlGz('ref/mrl_ref.json.gz'),mrlGz('ref/mrl_gso.json.gz')]);
  const mm=new Map();eu.m.forEach(r=>mm.set(r[0]+'|'+r[1],r));const sid=new Map(eu.s.map(s=>[s[0],s]));MRLD={eu,ref,gso,mm,sid,pi:new Map(eu.p.map((p,i)=>[p[0],i])),pn:new Map(eu.p.map(p=>[p[0],p[1]]))};return MRLD}
+const mrlExcl=(com,m)=>{const x=com.match(/(?:except|excluding)\s+(.*)$/i);if(!x)return false;const q=x[1].toLowerCase();return m.u.some(n=>q.includes(n.toLowerCase().split(',')[0].trim()))};
 const mrlPclean=n=>n.replace(/\s*\(\d\)/g,'');
 function mrlOptions(){const D=MRLD;const P=D.eu.p.filter(p=>!/^\d{4}000$/.test(p[0])||D.ref.map[p[0]]).filter(p=>!/^Others/.test(p[1])||(D.ref.map[p[0]]&&D.ref.map[p[0]].ar));
  const po=P.map(p=>{const m=D.ref.map[p[0]];return `<option value="${esc(mrlPclean(p[1])+(m&&m.ar?' | '+m.ar:'')+' ['+p[0]+']')}">`}).join('');
@@ -951,8 +952,8 @@ function mrlAS(e){const D=MRLD;const L=e.sub.map(id=>D.sid.get(id)).filter(Boole
  return L.slice(0,8).map(s=>`<div style="margin-bottom:6px"><b>${esc(s[1])}</b><div><span class="${s[2]=='Approved'?'ok':s[2]=='Not approved'?'bad':''}" style="font-weight:700">${esc({'Approved':'معتمدة','Not approved':'غير معتمدة','Pending':'قيد الدراسة'}[s[2]]||s[2])}</span></div><div class="muted">اعتماد: ${esc(s[3]||'-')} · انتهاء: ${esc(s[4]||'-')}</div></div>`).join('')+(L.length>8?`<div class="muted">+${L.length-8} مواد أخرى</div>`:'')+`<div class="muted">المصدر: EU Pesticides Database · سحب ${esc(D.eu.pulled)}</div>`}
 function mrlUS(code,e){const D=MRLD,m=D.ref.map[code];if(!m)return '<div class="muted">الصنف ده لسه مش متربط بأسماء المحاصيل الأمريكية. القيمة الأوروبية بس متاحة.</div>';
  if(!e.us.length)return `<div><b>مش لاقي قيمة</b></div><div class="muted">المبيد ده مش موجود في 40 CFR 180 (مفيش tolerance له). لو مفيش tolerance، أي متبقي بيعتبر مخالف في أمريكا.</div><div class="muted">eCFR بتاريخ ${esc(D.ref.meta.us.asof)}</div>`;
- const gc=/group\s*\(?\s*([0-9]+(?:-[0-9]+)?[A-Z]?)/i;let direct=[],grp=[],exc=0;
- e.us.forEach(pn=>(D.ref.us[pn]||[]).forEach(r=>{const com=r[0];if(m.u.includes(com))direct.push([pn,r]);else{const g=com.match(gc);if(g&&m.uc.includes(g[1])){if(/except|excluding/i.test(com))exc++;else grp.push([pn,r])}}}));
+ const gc=/groups?\s*\(?\s*([0-9]+(?:-[0-9]+)?[A-Z]?)/i;let direct=[],grp=[],exc=0;
+ e.us.forEach(pn=>(D.ref.us[pn]||[]).forEach(r=>{const com=r[0];if(m.u.includes(com))direct.push([pn,r]);else{const g=com.match(gc);if(g&&m.uc.includes(g[1])){if(mrlExcl(com,m))exc++;else grp.push([pn,r])}}}));
  if(!direct.length&&!grp.length)return `<div><b>مش لاقي قيمة</b></div><div class="muted">مفيش tolerance للصنف (${esc(m.u.join('، ')||'—')}) مع المبيد ده في 40 CFR 180${exc?` (فيه ${exc} حدود جروب باستثناءات، راجع القسم)`:''}. لو مفيش tolerance، أي متبقي بيعتبر مخالف.</div><div class="muted">eCFR بتاريخ ${esc(D.ref.meta.us.asof)}</div>`;
  const row=([pn,r],t)=>`<div style="margin-bottom:6px"><b style="font-size:18px">${esc(r[1])} ppm</b><div class="muted">${esc(r[0])}${t?' (جروب)':''}${e.us.length>1?' · '+esc(pn):''}</div><div class="muted">40 CFR §${esc(r[2])} ${esc(r[3]||'')}</div></div>`;
  return direct.map(x=>row(x,0)).join('')+grp.map(x=>row(x,1)).join('')+(exc?`<div class="muted">فيه ${exc} حدود جروب باستثناءات، راجع القسم.</div>`:'')+`<div class="muted">المصدر: EPA tolerances, 40 CFR Part 180 · eCFR بتاريخ ${esc(D.ref.meta.us.asof)}</div>`}
@@ -997,7 +998,7 @@ function mrlcAddRow(){mrlcSync();_mc.rows.push({});mrlcRows()}
 function mrlcDelRow(i){mrlcSync();_mc.rows.splice(i,1);mrlcRows()}
 function mrlcPlain(code,e){const D=MRLD,pi=D.pi.get(code),m=D.ref.map[code];const uniq=a=>a.filter((v,i)=>a.indexOf(v)==i);
  let eu=[];e.eu.forEach(rid=>{const r=D.mm.get(pi+'|'+rid);if(r)eu.push(r[2])});const EU=eu.length?uniq(eu).join(' / '):'0.01 (افتراضي)';
- let US='غير مربوط';if(m){const gc=/group\s*\(?\s*([0-9]+(?:-[0-9]+)?[A-Z]?)/i;const d=[],gp=[];e.us.forEach(pn=>(D.ref.us[pn]||[]).forEach(r=>{const com=r[0];if(m.u.includes(com))d.push(r[1]);else{const g=com.match(gc);if(g&&m.uc.includes(g[1])&&!/except|excluding/i.test(com))gp.push(r[1])}}));const u=d.length?d:gp;US=u.length?uniq(u).join(' / '):'لا يوجد'}
+ let US='غير مربوط';if(m){const gc=/groups?\s*\(?\s*([0-9]+(?:-[0-9]+)?[A-Z]?)/i;const d=[],gp=[];e.us.forEach(pn=>(D.ref.us[pn]||[]).forEach(r=>{const com=r[0];if(m.u.includes(com))d.push(r[1]);else{const g=com.match(gc);if(g&&m.uc.includes(g[1])&&!mrlExcl(com,m))gp.push(r[1])}}));const u=d.length?d:gp;US=u.length?uniq(u).join(' / '):'لا يوجد'}
  let GS='غير مربوط';if(m){const d=[],gp=[];e.gso.forEach(sn=>(D.gso.gso[sn]||[]).forEach(r=>{if(m.g.includes(r[0]))d.push(r[1]);else if(m.gf.includes(r[0]))gp.push(r[1])}));const u=d.length?d:gp;GS=u.length?uniq(u).join(' / '):'لا يوجد'}
  return {eu:EU,us:US,gso:GS}}
 
