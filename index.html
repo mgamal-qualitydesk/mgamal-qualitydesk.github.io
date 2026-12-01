@@ -798,7 +798,7 @@ async function anlFromOrder(v){const job=(v.h_job||'').trim();if(!job)return 0;c
  const rq=[['Pesticides','h_pest'],['Micro','h_micro'],['Heavy Metals','h_heavy'],['Virus','h_virus'],['Elements','h_elem']].filter(([l,q])=>o[q]&&!/^non$/i.test(o[q])).map(([l,q])=>l+': '+o[q]);const req=rq.length?rq.join(' / '):(o.h_pest?'Non':'');
  for(let r=0;r<12;r++){const prod=(o['t'+r+'_prod']||'').trim(),lot=(o['t'+r+'_lot']||'').trim();if(!prod&&!lot)continue;
   if(DB.records.some(z=>dtype(z)=='anl'&&(z.data.v.h_job||'').trim()==job&&(z.data.v.h_prod||'').trim()==prod&&(z.data.v.h_lot||'').trim()==lot))continue;
-  const v2={h_set:'main',h_cust:o.h_cname||'',h_dest:o.h_dest||'',h_job:job,h_prod:prod,h_lot:lot,h_req:req,h_cdate:o.h_cdate||'',h_cno:o.h_cno||'',h_lab:o['t'+r+'_lab']||'',h_review:o['t'+r+'_review']||'',h_dec:o['t'+r+'_dec']||''};
+  const v2={h_set:'main',h_cust:o.h_cname||'',h_dest:o.h_dest||'',h_job:job,h_prod:prod,h_lot:lot,h_req:req,h_cdate:o.h_cdate||'',h_cno:o.h_cno||'',h_sdate:o['t'+r+'_sdate']||'',h_lab:o['t'+r+'_lab']||'',h_review:o['t'+r+'_review']||'',h_dec:o['t'+r+'_dec']||''};
   try{v2.h_container=contFor(job,lot,'')||''}catch(e){v2.h_container=''}
   const s2=nextSerial('anl');const row={area:areaOf(f),title:f.tf(v2,s2),date:null,status:f.stat(v2),extra:'',notes:'',expires:null,remind_days:0,branch:($('rbr')&&$('rbr').value)||null,data:{type:'anl',serial:s2,v:v2}};
   const r2=await rest('records','POST',row);r2[0].files=[];DB.records.unshift(r2[0]);await logit('سجل استلام جديد '+s2+' (من أمر التحميل '+job+')');made++}
