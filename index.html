@@ -1100,7 +1100,7 @@ function rView(id){const x=DB.records.find(r=>r.id==id);if(!x)return;show(`<div 
 let pestSub='gen',pq='';
 const PX=k=>DB.records.filter(x=>x.area=='pestx'&&x.data&&x.data.k==k);
 const PDEPT=['الخدمات','الانتاج','المخازن','فريز دراى','التعبئة','ادارى (مكاتب)'],PTYPE=['مصيدة قوارض خارجية','مصيدة قوارض داخلية','مصيدة ضوئية','مصيدة فرمونية'],PFS=['اشغالات','كثافة عالية','الجهاز مفصول','تأكل فى الطعم'],PDS=['تغيير بدل تالف','تغيير بدل فاقد','تغيير صدادة','تغيير لمبات','عطل بالجهاز'];
-const PSUB=[['gen','سجلات المكافحة'],['stk','الستوك'],['an','التحليل'],['tr','المصايد'],['fu','الاشغالات'],['dm','التوالف'],['cost','التكاليف']];
+const PSUB=[['gen','سجلات المكافحة'],['stk','الستوك'],['an','التحليل'],['tr','المصايد'],['fu','المتابعة'],['dm','التوالف'],['cost','التكاليف']];
 function pestBar(){return `<div class="row" style="margin-bottom:10px;flex-wrap:wrap">`+PSUB.map(([k,l])=>`<button class="btn${pestSub==k?'':' alt'}" onclick="pestGo('${k}')">${l}</button>`).join('')+`</div>`}
 function pestGo(k){pestSub=k;pq='';render()}
 function pestQ(v){pq=v.trim().toLowerCase();render();const e=$('pqi');if(e){e.focus();e.setSelectionRange(v.length,v.length)}}
@@ -1141,18 +1141,18 @@ function pList(k){const m=pTRM();let L=PX(k);const fm={tr:'trap',fu:'fu',dm:'dm'
   if(fm=='trap')return `<tr${cs}>${base}${b}</tr>`;
   if(fm=='fu')return `<tr>${base}<td>${esc(d.status)}</td><td>${esc(d.d)}</td><td>${esc(d.notes)}</td>${b}</tr>`;
   const c=pCost(d,i,cfg);return `<tr${cs}>${base}<td>${esc(d.status)||'<b style="color:#b00">ناقصة</b>'}</td><td>${esc(d.d)}</td><td>${d.status?(c.price==null?'غير مسعّر':c.price):''}</td><td>${esc(d.notes)}</td>${b}</tr>`});
- const title={tr:'المصايد',fu:'الاشغالات (بتسجل المصايد اللي فيها مشاكل بس)',dm:'التوالف'}[k];
+ const title={tr:'المصايد',fu:'المتابعة (بتسجل المصايد اللي فيها مشاكل بس)',dm:'التوالف'}[k];
  return `<div class="card"><div class="row" style="flex-wrap:wrap"><b style="flex:1">${title} (${rows.length})</b><input id="pqi" placeholder="بحث" value="${esc(pq)}" oninput="pestQ(this.value)" style="max-width:200px"><button class="btn" onclick="pForm('${fm}')">+ إضافة</button></div>${pT(heads,tr)}</div>`}
 function pOpts(a,v){return `<option value=""></option>`+a.map(x=>`<option${x==v?' selected':''}>${esc(x)}</option>`).join('')}
 function pForm(fm,id){const x=id?DB.records.find(r=>r.id==id):null,d=x?x.data:{},m=pTRM(),codes=Object.values(m).map(t=>`<option value="${esc(t.code)}">`).join('');
  const ex=fm=='trap'?'':`<label>التاريخ</label><input id="pf_d" type="date" value="${esc(d.d||'')}"><label>${fm=='fu'?'الحالة':'حالة التوالف'}</label><select id="pf_s">${pOpts(fm=='fu'?PFS:PDS,d.status)}</select><label>ملاحظات</label><input id="pf_n" value="${esc(d.notes||'')}">`;
- show(`<h3>${id?'تعديل':'إضافة'} ${{trap:'مصيدة',fu:'اشغالات',dm:'توالف'}[fm]}</h3><datalist id="pcodes">${codes}</datalist><label>كود المصيدة</label><input id="pf_c" list="pcodes" value="${esc(d.code||'')}" onchange="pAuto()"><label>المكان</label><input id="pf_p" value="${esc(d.place||'')}"><label>الإدارة</label><select id="pf_e">${pOpts(PDEPT,d.dept)}</select><label>النوع</label><select id="pf_t">${pOpts(PTYPE,d.type)}</select>${ex}<div class="row" style="margin-top:10px"><button class="btn" onclick="pSave('${fm}','${id||''}')">حفظ</button><button class="btn alt" onclick="hide()">إلغاء</button></div>`)}
+ show(`<h3>${id?'تعديل':'إضافة'} ${{trap:'مصيدة',fu:'متابعة',dm:'توالف'}[fm]}</h3><datalist id="pcodes">${codes}</datalist><label>كود المصيدة</label><input id="pf_c" list="pcodes" value="${esc(d.code||'')}" onchange="pAuto()"><label>المكان</label><input id="pf_p" value="${esc(d.place||'')}"><label>الإدارة</label><select id="pf_e">${pOpts(PDEPT,d.dept)}</select><label>النوع</label><select id="pf_t">${pOpts(PTYPE,d.type)}</select>${ex}<div class="row" style="margin-top:10px"><button class="btn" onclick="pSave('${fm}','${id||''}')">حفظ</button><button class="btn alt" onclick="hide()">إلغاء</button></div>`)}
 function pAuto(){const t=pTRM()[pU($('pf_c').value)];if(!t)return;$('pf_p').value=t.place||'';$('pf_e').value=t.dept||'';$('pf_t').value=t.type||''}
 async function pSave(fm,id){const code=$('pf_c').value.trim();if(!code){alert('اكتب كود المصيدة');return}
  const d={k:fm,code,place:$('pf_p').value.trim(),dept:$('pf_e').value,type:$('pf_t').value};if(fm!='trap'){d.d=$('pf_d').value;d.status=$('pf_s').value;d.notes=$('pf_n').value.trim()}
  const inc=fm=='trap'?(!d.type||!d.dept):fm=='dm'?!d.status:false;const row={area:'pestx',title:code,status:inc?'review':'approved',data:d};
  try{if(id){const r=await rest('records?id=eq.'+id,'PATCH',row);Object.assign(DB.records.find(z=>z.id==id),r[0])}else{const r=await rest('records','POST',row);DB.records.push(r[0])}
- await logit((id?'تعديل ':'إضافة ')+{trap:'مصيدة',fu:'اشغالات',dm:'توالف'}[fm]+' '+code);hide();render()}catch(e){alert(e.message)}}
+ await logit((id?'تعديل ':'إضافة ')+{trap:'مصيدة',fu:'متابعة',dm:'توالف'}[fm]+' '+code);hide();render()}catch(e){alert(e.message)}}
 async function pDel(id){const x=DB.records.find(r=>r.id==id);if(!x||!confirm('حذف '+x.title+'؟'))return;try{await rest('records?id=eq.'+id,'DELETE');DB.records=DB.records.filter(r=>r.id!=id);await logit('حذف '+x.title+' من المكافحة');render()}catch(e){alert(e.message)}}
 function pCostView(){const c=PX('cfg')[0];if(!c)return '<div class="card">مفيش بيانات تكاليف</div>';const cfg=c.data,m=pTRM();const keys={};PX('dm').forEach(x=>{const d=x.data;if(!d.status)return;keys[d.status+'|'+pInfo(d,m).type]=1});Object.keys(cfg.map||{}).forEach(k=>keys[k]=1);
  const items=Object.keys(cfg.prices||{});
