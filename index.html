@@ -1007,7 +1007,7 @@ const MC_L={pass:['approved','#1b7f3b'],fail:['reject','#c0392b'],unk:['مش م�
 const mrlcBadge=(s,t)=>s?`<span style="display:inline-block;padding:1px 7px;border-radius:9px;color:#fff;font-weight:700;background:${MC_L[s][1]}">${t||MC_L[s][0]}</span>`:'';
 function mrlcStat0(res,lim,loq,mk){res=String(res||'').trim();if(!res)return {s:'',why:''};const low=res.toLowerCase().replace(/\s+/g,'');let bound=null,q=null;
  if(/^(nd|n\.d\.?|notdetected|<loq|<-loq|bloq)$/.test(low))bound=loq;else{const m=low.match(/^<([\d.]+)$/);if(m)bound=parseFloat(m[1]);else if(/^[\d.]+$/.test(low)&&!isNaN(parseFloat(low)))q=parseFloat(low);else return {s:'unk',why:'نتيجة مش مفهومة'}}
- const nums=(String(lim||'').match(/\d+(?:\.\d+)?/g)||[]).map(Number);if(!nums.length&&mk=='gso'&&bound!=null&&!isNaN(bound))return {s:'pass',why:'غير مكتشف (مفيش حد مسجل)'};if(!nums.length)return {s:'unk',why:/غير مربوط/.test(lim||'')?'الصنف مش متربط':/لا يوجد/.test(lim||'')?'مفيش حد مسجل':'مفيش حد'};
+ const nums=(String(lim||'').match(/\d+(?:\.\d+)?/g)||[]).map(Number);if(!nums.length)return {s:'unk',why:/غير مربوط/.test(lim||'')?'الصنف مش متربط':/لا يوجد/.test(lim||'')?'مفيش حد مسجل':'مفيش حد'};
  const L=Math.min(...nums);if(q!=null)return q<=L+1e-12?{s:'pass',why:q+' ≤ '+L}:{s:'fail',why:q+' > '+L};
  if(bound==null||isNaN(bound))return {s:'unk',why:'حط LOQ'};return bound<=L+1e-12?{s:'pass',why:'غير مكتشف (LOQ '+bound+' ≤ '+L+')'}:{s:'unk',why:'LOQ '+bound+' أعلى من الحد '+L}}
 function mrlcStat(res,lim,loq,mk){const o=mrlcStat0(res,lim,loq,mk);if(mk=='us'&&o.s=='unk')return {s:'fail',why:(o.why?o.why+' — ':'')+'مش معروف في US = ساقط'};return o}
