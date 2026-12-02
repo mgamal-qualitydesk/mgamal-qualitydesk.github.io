@@ -1286,7 +1286,7 @@ function dView(){
  h+='</div><div class="row" style="flex-wrap:wrap;gap:10px">';
  h+=dCard('شهادات التحليل',k.anR,'ناجحة '+k.ok+' · ساقطة '+k.bad+' · بدون نتيجة '+k.none);
  h+=dCard('المكافحة',k.pest,'متابعة: '+k.pestF+' · توالف: '+k.pestD);
- h+=dCard('التدقيق الداخلي',k.ckN+' من '+k.ckC,'عدم مطابقة من إجمالي بنود قائمة التدقيق (حالة حالية مش بالفترة)');
+ h+=dCard('التدقيق الداخلي',k.ckN,'عدم مطابقة من إجمالي '+k.ckC+' بند في قائمة التدقيق (حالة حالية مش بالفترة)',k.ckN?'#b00':null);
  h+='</div>';
  if((k.sup+k.lord+k.lrep+k.anR+k.ncr+k.cc+k.pest)==0)h+='<div class="card" style="border-right:3px solid #b8860b"><b>مفيش نشاط مسجل في الفترة دي لحد دلوقتي.</b> <span class="muted">تقدر تبدّل الفلتر لآخر 7 أيام أو آخر 30 يوم، أو تدوس تحديث بعد ما تسجل بيانات.</span></div>';
  h+='<div class="card"><b>شهادات التحليل — تفصيل</b><table><tr><th>البند</th><th>العدد</th></tr>'+
