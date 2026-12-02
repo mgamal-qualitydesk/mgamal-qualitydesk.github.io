@@ -1287,8 +1287,9 @@ function dView(){
  h+=dCard('المكافحة',k.pest,'منها '+k.pestT+' تغيير مصايد');
  h+=dCard('التدقيق الداخلي',k.ckN+' / '+k.ckC,'عدم مطابقة / مطابق في قائمة التدقيق (حالة حالية مش بالفترة)');
  h+='</div>';
+ if((k.sup+k.lord+k.lrep+k.anR+k.ncr+k.cc+k.pest)==0)h+='<div class="card" style="border-right:3px solid #b8860b"><b>مفيش نشاط مسجل في الفترة دي لحد دلوقتي.</b> <span class="muted">تقدر تبدّل الفلتر لآخر 7 أيام أو آخر 30 يوم، أو تدوس تحديث بعد ما تسجل بيانات.</span></div>';
  h+='<div class="card"><b>شهادات التحليل — تفصيل</b><table><tr><th>البند</th><th>العدد</th></tr>'+
-  '<tr><td>تحليل مسجل بتاريخ داخل الفترة</td><td>'+k.anR.length+'</td></tr>'+
+  '<tr><td>تحليل مسجل بتاريخ داخل الفترة</td><td>'+k.anR+'</td></tr>'+
   '<tr><td>ناجحة (Released أو Review = approved)</td><td>'+k.ok+'</td></tr>'+
   '<tr><td>ساقطة (Review = rejected)</td><td>'+k.bad+'</td></tr>'+
   '<tr><td>لسه بدون نتيجة</td><td>'+k.none+'</td></tr>'+
