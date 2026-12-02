@@ -78,7 +78,7 @@ function expState(x){const d=days(x);if(d==null)return null;if(d<0)return'expire
 function expTag(x){const d=days(x),s=expState(x);if(s=='expired')return`<span class="tag t-expired">منتهي من ${-d} يوم</span>`;
  if(s=='soon')return`<span class="tag t-soon">${d==0?'ينتهي النهارده':'ينتهي بعد '+d+' يوم'}</span>`;return s=='ok'?`<span class="tag">ينتهي ${x.expires}</span>`:''}
 function attnList(){return DB.records.filter(x=>!x.excl&&['expired','soon'].includes(expState(x))).sort((a,b)=>days(a)-days(b))}
-async function toggleExcl(id){const x=DB.records.find(r=>r.id==id);if(!x)return;try{const v=!x.excl;const r=await rest('records?id=eq.'+id,'PATCH',{excl:v});Object.assign(x,r[0]);await logit((v?'استثناء ':'إرجاع ')+x.title+(v?' من التنبيهات':' للتنبيهات'));render();open_(id)}catch(e){alert(e.message)}
+async function toggleExcl(id){const x=DB.records.find(r=>r.id==id);if(!x)return;try{const v=!x.excl;const r=await rest('records?id=eq.'+id,'PATCH',{excl:v});Object.assign(x,r[0]);await logit((v?'استثناء ':'إرجاع ')+x.title+(v?' من التنبيهات':' للتنبيهات'));render();open_(id)}catch(e){alert(e.message)}}
 function publishAttn(){const l=attnList();window.QD_ATTN={date:today(),count:l.length,expired:l.filter(x=>expState(x)=='expired').length,
  items:l.map(x=>({title:x.title,area:(AREAS.find(a=>a[0]==x.area)||[0,x.area])[1],expires:x.expires,days:days(x),state:expState(x)}))}}
 function attnBox(){const l=attnList();if(!l.length)return'';const bad=l.some(x=>expState(x)=='expired');
