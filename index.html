@@ -43,7 +43,7 @@ label{font-size:13px;color:#555;display:block;margin-top:8px}
 const SB='https://sveeodfkamulioteaswz.supabase.co',KEY='sb_publishable_fGP6CNFXTke2k5pXyOwswQ_7v3kFTra',BUCKET='qd-files',MAXMB=50;
 const AREAS=[
  ['attn','تنبيهات الانتهاء'],['suppliers','الموردين والاستلام'],['docs','المستندات والإجراءات'],['calib','المعايرة'],
- ['training','التدريب'],['complaints','شكاوى العملاء'],['ncr','حالات عدم المطابقة'],['audit','التدقيق'],['trace','التتبع'],['haccp','الهاسب'],['specs','المواصفات'],['mrl','حدود المتبقيات MRL'],['iaudit','التدقيق الداخلي'],['objectives','الأهداف'],['pest','المكافحة'],['swabs','المسحات الميكروبية'],['cleaning','النظافة والتعقيم'],['certs','شهادات الشركة'],['policies','التعليمات والسياسات'],['log','سجل التغييرات']];
+ ['training','التدريب'],['complaints','شكاوى العملاء'],['ncr','حالات عدم المطابقة'],['audit','التدقيق'],['trace','التتبع'],['haccp','الهاسب'],['specs','المواصفات'],['mrl','حدود المتبقيات MRL'],['iaudit','التدقيق الداخلي'],['objectives','الأهداف'],['pest','المكافحة'],['swabs','المسحات الميكروبية'],['cleaning','النظافة والتعقيم'],['certs','شهادات الشركة'],['daily','تقرير يومي'],['policies','التعليمات والسياسات'],['log','سجل التغييرات']];
 const BASEAREAS=AREAS.slice();const AREA_REC={some:f=>AREAS.filter(a=>!['attn','log','mrl'].includes(a[0])).some(f)};
 function rebuildAreas(){AREAS.length=0;const gone=DB.sections.filter(c=>/^x_/.test(c.key)).map(c=>c.key.slice(2));BASEAREAS.slice(0,-1).filter(a=>!gone.includes(a[0])).forEach(a=>AREAS.push(a));DB.sections.filter(c=>!/^x_/.test(c.key)).forEach(c=>AREAS.push([c.key,c.name]));AREAS.push(BASEAREAS[BASEAREAS.length-1])}
 const STATUS={draft:'مسودة',review:'تحت المراجعة',approved:'معتمد',open:'مفتوح',closed:'مغلق',expired:'منتهي'};
@@ -1234,6 +1234,76 @@ function paSc(id,no,v){const x=DB.records.find(r=>r.id==id);x.data.sc=x.data.sc|
 function paCm(id,no,v){const x=DB.records.find(r=>r.id==id);x.data.cmt=x.data.cmt||{};if(v.trim())x.data.cmt[no]=v.trim();else delete x.data.cmt[no];paDirty=true}
 async function paSave(id){const x=DB.records.find(r=>r.id==id);const s=paStat(x.data.sc||{});try{const r=await rest('records?id=eq.'+id,'PATCH',{data:x.data,status:s.n?(s.avg>=70?'approved':'review'):'review'});Object.assign(x,r[0]);paDirty=false;await logit('حفظ تقرير تقييم العمليات '+x.data.month);alert('اتحفظ');render()}catch(e){alert(e.message)}}
 const _iaRender=render;render=function(){if(area=='iaudit'&&!query&&iaSub!='gen'){publishAttn();drawNav();iaView();return}_iaRender();if(area=='iaudit'&&!query)main.insertAdjacentHTML('afterbegin',iaBar())};
+// ---------- daily report tab
+let dSub='day',dTimer=null;
+const DSUBS=[['day','النهاردة'],['week','آخر 7 أيام'],['month','آخر 30 يوم']];
+function dFrom(){const n=dSub=='day'?0:dSub=='week'?6:29;const p=today().split('-').map(Number);return new Date(Date.UTC(p[0],p[1]-1,p[2]-n)).toISOString().slice(0,10)}
+function dIn(d){const x=String(d||'').slice(0,10);return !!x&&x>=dFrom()&&x<=today()}
+function dGo(k){dSub=k;dView()}
+function dNum(){return DB.records.filter(r=>{const ty=String((r.data||{}).type||'');return r.area=='suppliers'&&(ty.indexOf('fresh')==0||ty=='bags'||ty=='rcv')&&dIn(r.date||((r.data||{}).v||{}).h_date)})}
+function dCalc(){
+ const sup=dNum();
+ const lord=DB.records.filter(r=>r.data&&r.data.type=='lord'&&dIn((r.data.v||{}).h_date));
+ const lrep=DB.records.filter(r=>r.data&&r.data.type=='load'&&dIn(r.date));
+ const an=DB.records.filter(r=>r.data&&r.data.type=='anl');
+ const anR=an.filter(r=>dIn((r.data.v||{}).h_cdate));
+ const ok=anR.filter(r=>{const v=r.data.v||{};return /relase|releas/i.test(String(v.h_dec||''))||String(v.h_review||'')=='approved'}).length;
+ const bad=anR.filter(r=>/rejact|reject/i.test(String((r.data.v||{}).h_review||''))).length;
+ const none=anR.length-ok-bad;
+ const anNoDate=an.filter(r=>!String((r.data.v||{}).h_cdate||'').trim()).length;
+ const ncr=DB.records.filter(r=>r.area=='ncr'&&dIn(r.date));
+ const ncrOpen=ncr.filter(r=>r.status=='open').length;
+ const cc=DB.records.filter(r=>r.area=='complaints'&&dIn(r.date));
+ const pest=DB.records.filter(r=>{const d=r.data||{};return r.area=='pestx'&&(d.k=='dm'||d.k=='fu')&&dIn(d.d)});
+ const pestT=DB.records.filter(r=>{const d=r.data||{};return r.area=='pestx'&&d.k=='dm'&&dIn(d.d)}).length;
+ const al=attnList();
+ const alC=al.filter(x=>x.area=='calib').length,alS=al.filter(x=>x.area=='certs').length,alU=al.filter(x=>x.area=='suppliers').length;
+ const ck=DB.records.filter(r=>r.area=='iax'&&r.data&&r.data.k=='ck');
+ const ckC=ck.filter(r=>r.data.conf=='Confirm').length,ckN=ck.filter(r=>r.data.conf=='Not Confirm').length;
+ const pas=DB.records.filter(r=>r.area=='iax'&&r.data&&r.data.k=='pa').sort((a,b)=>String(b.data.month).localeCompare(String(a.data.month)));
+ const lp=pas[0]||null,ps=lp?paStat(lp.data.sc||{}):null;
+ return {sup:sup.length,lord:lord.length,lrep:lrep.length,an:an.length,anR:anR.length,ok:ok,bad:bad,none:none,anNoDate:anNoDate,
+  ncr:ncr.length,ncrOpen:ncrOpen,cc:cc.length,pest:pest.length,pestT:pestT,al:al.length,alC:alC,alS:alS,alU:alU,
+  ckC:ckC,ckN:ckN,lp:lp,ps:ps};
+}
+function dCard(t,big,sub,tone){return '<div class="card" style="flex:1;min-width:210px"><div class="muted" style="font-size:13px">'+t+'</div><div style="font-size:30px;font-weight:700'+(tone?';color:'+tone:'')+'">'+big+'</div><div class="muted" style="font-size:12px;line-height:1.6">'+(sub||'')+'</div></div>'}
+function dView(){
+ const k=dCalc();
+ const lbl=dSub=='day'?'النهاردة':'آخر '+(dSub=='week'?7:30)+' يوم';
+ const chips=DSUBS.map(function(p){return '<button class="btn'+(dSub==p[0]?'':' alt')+'" onclick="dGo(\''+p[0]+'\')">'+p[1]+'</button>'}).join('');
+ const now=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+ let h='<div class="card"><div class="row" style="flex-wrap:wrap;align-items:center"><b style="flex:1">تقرير يومي — تحليل السيستم</b><span class="muted">آخر تحديث '+now+'</span><button class="btn alt" onclick="dView()">تحديث</button></div>'+
+  '<div class="row" style="margin-top:8px;flex-wrap:wrap">'+chips+'<span class="muted">الفترة: '+dFrom()+' إلى '+today()+'</span></div></div>';
+ h+='<div class="row" style="flex-wrap:wrap;gap:10px">';
+ h+=dCard('الاستلام ('+lbl+')',k.sup,'سجلات استلام مسجلة بتاريخها');
+ h+=dCard('أوامر التحميل',k.lord,'أوامر تحميل بتاريخ التحميل داخل الفترة');
+ h+=dCard('تقارير التحميل',k.lrep,'تقارير تحميل حاويات / برادات');
+ h+='</div><div class="row" style="flex-wrap:wrap;gap:10px">';
+ h+=dCard('التنبيهات',k.al,(k.alC?'معايرة: '+k.alC+' · ':'')+(k.alS?'شهادات الشركة: '+k.alS+' · ':'')+(k.alU?'مستندات موردين: '+k.alU:''),k.al?'#b00':null);
+ h+=dCard('حالات عدم المطابقة',k.ncr,'منها '+k.ncrOpen+' لسه مفتوحة');
+ h+=dCard('شكاوى العملاء',k.cc,'شكاوى مسجلة داخل الفترة');
+ h+='</div><div class="row" style="flex-wrap:wrap;gap:10px">';
+ h+=dCard('شهادات التحليل',k.anR,'ناجحة '+k.ok+' · ساقطة '+k.bad+' · بدون نتيجة '+k.none);
+ h+=dCard('المكافحة',k.pest,'منها '+k.pestT+' تغيير مصايد');
+ h+=dCard('التدقيق الداخلي',k.ckN+' / '+k.ckC,'عدم مطابقة / مطابق في قائمة التدقيق (حالة حالية مش بالفترة)');
+ h+='</div>';
+ h+='<div class="card"><b>شهادات التحليل — تفصيل</b><table><tr><th>البند</th><th>العدد</th></tr>'+
+  '<tr><td>تحليل مسجل بتاريخ داخل الفترة</td><td>'+k.anR.length+'</td></tr>'+
+  '<tr><td>ناجحة (Released أو Review = approved)</td><td>'+k.ok+'</td></tr>'+
+  '<tr><td>ساقطة (Review = rejected)</td><td>'+k.bad+'</td></tr>'+
+  '<tr><td>لسه بدون نتيجة</td><td>'+k.none+'</td></tr>'+
+  '<tr><td>إجمالي التحاليل المسجلة في السيستم</td><td>'+k.an+'</td></tr>'+
+  '<tr><td>تحاليل بدون تاريخ (مستوردة)</td><td>'+k.anNoDate+'</td></tr></table>'+
+  '<p class="muted">سجلات التحليل مالهاش قيم نتيجة معملي، فالناجح/الساقط بيتحدد من حالة القرار (Released) وحالة المراجعة (approved / rejected) زي ما هي متسجلة. اللي مالوش قرار ولا مراجعة بيتحسب "بدون نتيجة" ومش بيتحسب ساقط.</p></div>';
+ if(k.lp){h+='<div class="card"><b>آخر تقييم عمليات شهري</b><p>'+esc(k.lp.data.month)+' — التقييم العام '+(k.ps&&k.ps.avg!=null?k.ps.avg+'%':'-')+' (الهدف 70%)، عدم المطابقات '+(k.ps?k.ps.nc:0)+'، اتقيّم '+(k.ps?k.ps.n:0)+' من '+paPts().length+'</p></div>'}
+ else{h+='<div class="card muted">مفيش تقرير تقييم عمليات شهري مسجل.</div>'}
+ h+='<div class="card"><b>التنبيهات الحالية</b>'+(attnList().length?attnList().slice(0,12).map(function(x){return '<div class="row" style="padding:3px 0"><span style="flex:1">'+esc(x.title)+'</span>'+expTag(x)+'</div>'}).join(''):'<p class="muted">مفيش تنبيهات</p>')+'</div>';
+ main.innerHTML=h;
+ if(dTimer)clearInterval(dTimer);
+ dTimer=setInterval(function(){if(area=='daily'&&!query){publishAttn();dView()}},60000);
+}
+const _dRender=render;render=function(){if(area=='daily'&&!query){publishAttn();drawNav();dView();return}_dRender()};
+
 function rSetup(){if(!isRecorder())return;render=rRender;drawNav=function(){};$('nav').hidden=true;$('q').hidden=true;$('exp').hidden=true}
 function signedOut(){S=null;localStorage.removeItem('qd.session');$('app').hidden=true;$('login').hidden=false}
 async function start(){$('login').hidden=true;$('app').hidden=false;$('who').textContent=S.email||'';rSetup();try{await load()}catch(e){if(!S)return;main.innerHTML='<div class="card warn">تعذر تحميل البيانات: '+esc(e.message)+'</div>'}}
