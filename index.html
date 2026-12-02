@@ -1255,7 +1255,8 @@ function dCalc(){
  const ncrOpen=ncr.filter(r=>r.status=='open').length;
  const cc=DB.records.filter(r=>r.area=='complaints'&&dIn(r.date));
  const pest=DB.records.filter(r=>{const d=r.data||{};return r.area=='pestx'&&(d.k=='dm'||d.k=='fu')&&dIn(d.d)});
- const pestT=DB.records.filter(r=>{const d=r.data||{};return r.area=='pestx'&&d.k=='dm'&&dIn(d.d)}).length;
+ const pestD=DB.records.filter(r=>{const d=r.data||{};return r.area=='pestx'&&d.k=='dm'&&dIn(d.d)}).length;
+ const pestF=DB.records.filter(r=>{const d=r.data||{};return r.area=='pestx'&&d.k=='fu'&&dIn(d.d)}).length;
  const al=attnList();
  const alC=al.filter(x=>x.area=='calib').length,alS=al.filter(x=>x.area=='certs').length,alU=al.filter(x=>x.area=='suppliers').length;
  const ck=DB.records.filter(r=>r.area=='iax'&&r.data&&r.data.k=='ck');
@@ -1263,7 +1264,7 @@ function dCalc(){
  const pas=DB.records.filter(r=>r.area=='iax'&&r.data&&r.data.k=='pa').sort((a,b)=>String(b.data.month).localeCompare(String(a.data.month)));
  const lp=pas[0]||null,ps=lp?paStat(lp.data.sc||{}):null;
  return {sup:sup.length,lord:lord.length,lrep:lrep.length,an:an.length,anR:anR.length,ok:ok,bad:bad,none:none,anNoDate:anNoDate,
-  ncr:ncr.length,ncrOpen:ncrOpen,cc:cc.length,pest:pest.length,pestT:pestT,al:al.length,alC:alC,alS:alS,alU:alU,
+  ncr:ncr.length,ncrOpen:ncrOpen,cc:cc.length,pest:pest.length,pestD:pestD,pestF:pestF,al:al.length,alC:alC,alS:alS,alU:alU,
   ckC:ckC,ckN:ckN,lp:lp,ps:ps};
 }
 function dCard(t,big,sub,tone){return '<div class="card" style="flex:1;min-width:210px"><div class="muted" style="font-size:13px">'+t+'</div><div style="font-size:30px;font-weight:700'+(tone?';color:'+tone:'')+'">'+big+'</div><div class="muted" style="font-size:12px;line-height:1.6">'+(sub||'')+'</div></div>'}
@@ -1284,8 +1285,8 @@ function dView(){
  h+=dCard('شكاوى العملاء',k.cc,'شكاوى مسجلة داخل الفترة');
  h+='</div><div class="row" style="flex-wrap:wrap;gap:10px">';
  h+=dCard('شهادات التحليل',k.anR,'ناجحة '+k.ok+' · ساقطة '+k.bad+' · بدون نتيجة '+k.none);
- h+=dCard('المكافحة',k.pest,'منها '+k.pestT+' تغيير مصايد');
- h+=dCard('التدقيق الداخلي',k.ckN+' / '+k.ckC,'عدم مطابقة / مطابق في قائمة التدقيق (حالة حالية مش بالفترة)');
+ h+=dCard('المكافحة',k.pest,'متابعة: '+k.pestF+' · توالف: '+k.pestD);
+ h+=dCard('التدقيق الداخلي',k.ckN+' من '+k.ckC,'عدم مطابقة من إجمالي بنود قائمة التدقيق (حالة حالية مش بالفترة)');
  h+='</div>';
  if((k.sup+k.lord+k.lrep+k.anR+k.ncr+k.cc+k.pest)==0)h+='<div class="card" style="border-right:3px solid #b8860b"><b>مفيش نشاط مسجل في الفترة دي لحد دلوقتي.</b> <span class="muted">تقدر تبدّل الفلتر لآخر 7 أيام أو آخر 30 يوم، أو تدوس تحديث بعد ما تسجل بيانات.</span></div>';
  h+='<div class="card"><b>شهادات التحليل — تفصيل</b><table><tr><th>البند</th><th>العدد</th></tr>'+
