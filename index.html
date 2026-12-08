@@ -1180,14 +1180,14 @@ const _pestRender=render;render=function(){if(area=='pest'&&!query&&pestSub!='ge
 // ---------- internal audit: checklist + monthly process assessment
 let iaSub='gen',iaStd='',iaDept='',iaSt='',iaq='',iaLim=100,paOpen=null,paDirty=false;
 const IX=k=>DB.records.filter(x=>x.area=='iax'&&x.data&&x.data.k==k);
-const IASUB=[['gen','سجلات التدقيق الداخلي'],['ck','قائمة التدقيق (المستندات)'],['pa','تقييم العمليات الشهري']];
+const IASUB=[['gen','سجلات التدقيق الداخلي'],['ck','قائمة التدقيق (المستندات)'],['pa','تقييم العمليات الشهري'],['qa','ملاحظات توكيد الجودة الشهرية']];
 const PADEG={E:100,V:70,G:60,P:0};
 function iaBar(){return `<div class="row" style="margin-bottom:10px;flex-wrap:wrap">`+IASUB.map(([k,l])=>`<button class="btn${iaSub==k?'':' alt'}" onclick="iaGo('${k}')">${l}</button>`).join('')+`</div>`}
 function iaGo(k){if(paDirty&&!confirm('فيه تعديلات في التقرير لسه ماتحفظتش. تكمل من غير حفظ؟'))return;paDirty=false;iaSub=k;paOpen=null;iaq='';iaLim=100;render()}
 function iaQ(v){iaq=v.trim().toLowerCase();iaLim=100;render();const e=$('iaqi');if(e){e.focus();e.setSelectionRange(v.length,v.length)}}
 const iaFil=(k,v)=>{if(k=='std')iaStd=v;else if(k=='dept')iaDept=v;else iaSt=v;iaLim=100;render()};
 const iaPct=(a,b)=>b?Math.round(a/b*1000)/10:0;
-function iaView(){main.innerHTML=iaBar()+(iaSub=='ck'?ckView():paView())}
+function iaView(){main.innerHTML=iaBar()+(iaSub=='ck'?ckView():iaSub=='qa'?qaView():paView())}
 function ckView(){const all=IX('ck').map(x=>({x,d:x.data}));const stds=[...new Set(all.map(r=>r.d.std).filter(Boolean))],depts=[...new Set(all.map(r=>r.d.resp).filter(Boolean))].sort();
  const base=all.filter(r=>!iaStd||r.d.std==iaStd);const dep={},sd={};
  base.forEach(r=>{const k=r.d.resp||'(بدون إدارة)',o=dep[k]=dep[k]||{c:0,n:0};if(r.d.conf=='Confirm')o.c++;else if(r.d.conf=='Not Confirm')o.n++});
@@ -1212,6 +1212,73 @@ function ckForm(id){const x=id?DB.records.find(r=>r.id==id):null,d=x?x.data:{};c
 async function ckSave(id){const doc=$('ck_d').value.trim(),docA=$('ck_a').value.trim();if(!doc&&!docA){alert('اكتب اسم المستند');return}const old=id?DB.records.find(r=>r.id==id).data:{};const mx=Math.max(0,...IX('ck').map(r=>r.data.ord||0));const d=Object.assign({},old,{k:'ck',std:$('ck_s').value.trim(),doc,docAr:docA,resp:$('ck_r').value.trim(),conf:$('ck_c').value,cmt:$('ck_m').value.trim()});if(!id){d.ord=mx+1;d.no=String(mx+1)}
  const row={area:'iax',title:(doc||docA).slice(0,80),status:d.conf=='Not Confirm'?'review':'approved',data:d};try{if(id){const r=await rest('records?id=eq.'+id,'PATCH',row);Object.assign(DB.records.find(z=>z.id==id),r[0])}else{const r=await rest('records','POST',row);DB.records.push(r[0])}await logit((id?'تعديل':'إضافة')+' بند تدقيق داخلي');hide();render()}catch(e){alert(e.message)}}
 async function iaDel(id){const x=DB.records.find(r=>r.id==id);if(!x||!confirm('حذف "'+x.title+'"؟'))return;try{await rest('records?id=eq.'+id,'DELETE');DB.records=DB.records.filter(r=>r.id!=id);if(paOpen==id)paOpen=null;await logit('حذف '+x.title+' من التدقيق الداخلي');render()}catch(e){alert(e.message)}}
+// ---------- monthly quality assurance notes (qa) ----------
+let qaDept='',qaSt='',qaMonth='',qaq='',qaLim=100;
+const QAMON=['','يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const QAST=['تم التنفيذ','جارى التنفيذ','لم يتم التنفيذ','(بدون حالة)'];
+const qaAll=()=>IX('qa').map(x=>({x,d:x.data||{}}));
+const qaMo=d=>String(d.date||'').slice(0,7);
+const qaStOf=d=>(String(d.status||'').trim())||'(بدون حالة)';
+function qaMoL(m){if(!m)return '';const p=String(m).split('-');return (QAMON[+p[1]]||p[1])+' '+p[0]}
+function qaFil(k,v){if(k=='dept')qaDept=v;else if(k=='st')qaSt=v;else if(k=='mo')qaMonth=v;qaLim=100;render()}
+function qaQ(v){qaq=v.trim().toLowerCase();qaLim=100;render();const e=$('qaqi');if(e){e.focus();e.setSelectionRange(v.length,v.length)}}
+function qaMore(){qaLim+=100;render()}
+function qaView(){
+ const all=qaAll();
+ const months=[...new Set(all.map(r=>qaMo(r.d)).filter(Boolean))].sort();
+ const depts=[...new Set(all.map(r=>r.d.dept).filter(Boolean))].sort();
+ const cnt={};QAST.forEach(s=>cnt[s]=0);all.forEach(r=>cnt[qaStOf(r.d)]++);
+ const dep={};all.forEach(r=>{const k=r.d.dept||'(بدون إدارة)';dep[k]=(dep[k]||0)+1});
+ const mo={};all.forEach(r=>{const k=qaMo(r.d);if(k)mo[k]=(mo[k]||0)+1});
+ const ds=all.map(r=>r.d.date).filter(Boolean).sort();
+ const rows=all.filter(r=>(!qaDept||(r.d.dept||'(بدون إدارة)')==qaDept)&&(!qaSt||qaStOf(r.d)==qaSt)&&(!qaMonth||qaMo(r.d)==qaMonth)&&(!qaq||[r.d.no,r.d.dept,r.d.nc,r.d.owner,r.d.follow,r.d.verify,r.d.status,r.d.place,r.d.corr,r.d.prev,r.d.notes].join(' ').toLowerCase().includes(qaq)));
+ rows.sort((a,b)=>String(b.d.date||'').localeCompare(String(a.d.date||''))||((+a.d.no||0)-(+b.d.no||0)));
+ const sel=(pairs,v,allL)=>`<option value="">${allL}</option>`+pairs.map(p=>`<option value="${esc(p[0])}"${p[0]==v?' selected':''}>${esc(p[1])}</option>`).join('');
+ const sh=(t,n)=>{t=String(t||'');return t.length>n?esc(t.slice(0,n))+'…':esc(t)};
+ const tr=rows.slice(0,qaLim).map(r=>`<tr><td>${esc(r.d.no)}</td><td style="white-space:nowrap">${esc(r.d.date||'')}</td><td>${esc(r.d.dept||'')}</td><td title="${esc(r.d.nc)}">${sh(r.d.nc,90)}</td><td>${esc(r.d.owner||'')}</td><td>${esc(r.d.follow||'')}</td><td>${esc(r.d.verify||'')}</td><td>${esc(r.d.status||'')}</td><td style="white-space:nowrap"><button class="btn alt" onclick="qaForm('${r.x.id}')">تعديل</button> <button class="btn alt" onclick="iaDel('${r.x.id}')">حذف</button></td></tr>`).join('');
+ return `<div class="card"><div class="row" style="flex-wrap:wrap;gap:10px"><b style="flex:1">ملاحظات توكيد الجودة الشهرية</b><button class="btn" onclick="qaForm('')">+ ملاحظة</button></div>
+ <div class="muted">إجمالي ${all.length} ملاحظة${ds.length?' · من '+esc(ds[0])+' إلى '+esc(ds[ds.length-1]):''} · ${depts.length} إدارة</div>
+ <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">${QAST.map(s=>`<span class="tag">${esc(s)}: ${cnt[s]}</span>`).join('')}</div></div>
+ ${pBars('عدد الملاحظات لكل إدارة',Object.keys(dep).map(k=>[k,dep[k]]).sort((a,b)=>b[1]-a[1]),'')}
+ ${pBars('عدد الملاحظات لكل شهر',Object.keys(mo).sort().map(k=>[qaMoL(k),mo[k]]),'')}
+ <div class="card"><div class="row" style="flex-wrap:wrap"><b style="flex:1">الملاحظات (${rows.length})</b>
+ <select onchange="qaFil('mo',this.value)" style="max-width:150px">${sel(months.map(m=>[m,qaMoL(m)]),qaMonth,'كل الشهور')}</select>
+ <select onchange="qaFil('dept',this.value)" style="max-width:150px">${sel(depts.map(d=>[d,d]),qaDept,'كل الإدارات')}</select>
+ <select onchange="qaFil('st',this.value)" style="max-width:150px">${sel(QAST.map(s=>[s,s]),qaSt,'كل الحالات')}</select>
+ <input id="qaqi" placeholder="بحث في الملاحظات" value="${esc(qaq)}" oninput="qaQ(this.value)" style="max-width:200px">
+ </div>
+ <div style="overflow:auto;margin-top:8px"><table><thead><tr><th>#</th><th>التاريخ</th><th>الإدارة</th><th>عدم المطابقة</th><th>تنفيذ</th><th>متابعة</th><th>استلام وتحقق</th><th>الحالة</th><th></th></tr></thead><tbody>${tr||'<tr><td colspan="9" class="muted">مفيش نتائج</td></tr>'}</tbody></table></div>
+ ${rows.length>qaLim?`<button class="btn alt" style="margin-top:8px" onclick="qaMore()">عرض المزيد (${rows.length-qaLim})</button>`:''}
+ </div>`;
+}
+function qaForm(id){const x=id?DB.records.find(r=>r.id==id):null,d=x?x.data||{}:{};const depts=[...new Set(IX('qa').map(r=>(r.data||{}).dept).filter(Boolean))].sort();
+ const inp=(k,l,v)=>`<label>${l}</label><input id="qa_${k}" value="${esc(v||'')}">`;
+ const ta=(k,l,v)=>`<label>${l}</label><textarea id="qa_${k}" rows="2">${esc(v||'')}</textarea>`;
+ const opts=(a,v)=>`<option value=""></option>`+a.map(s=>`<option${v==s?' selected':''}>${s}</option>`).join('');
+ show(`<h3>${id?'تعديل':'إضافة'} ملاحظة توكيد جودة</h3><div style="max-height:70vh;overflow:auto">
+ <div class="row"><div style="flex:1">${inp('no','رقم الحالة',d.no)}</div><div style="flex:1"><label>التاريخ</label><input type="date" id="qa_date" value="${esc(d.date||'')}"></div></div>
+ <label>الإدارة</label><input id="qa_dept" list="qadl" value="${esc(d.dept||'')}"><datalist id="qadl">${depts.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
+ ${inp('place','المكان',d.place)}
+ ${ta('nc','وصف عدم المطابقة',d.nc)}
+ ${ta('corr','الإجراء التصحيحي',d.corr)}
+ ${ta('prev','الإجراء الوقائي',d.prev)}
+ <label>هل تتطلب إجراء وقائي؟</label><select id="qa_prevreq">${opts(['نعم','لا'],d.prevReq)}</select>
+ ${inp('owner','المسؤول عن التنفيذ',d.owner)}
+ ${inp('follow','المسؤول عن المتابعة',d.follow)}
+ ${inp('verify','المسؤول عن الاستلام والتحقق',d.verify)}
+ <div class="row"><div style="flex:1"><label>تاريخ التنفيذ المتوقع</label><input type="date" id="qa_due" value="${esc(d.due||'')}"></div><div style="flex:1"><label>تاريخ آخر متابعة</label><input type="date" id="qa_lastf" value="${esc(d.lastf||'')}"></div></div>
+ <label>أولوية التنفيذ</label><select id="qa_prio">${opts(['عالية','متوسطة','منخفضة'],d.prio)}</select>
+ ${ta('notes','الملاحظات',d.notes)}
+ <label>الحالة</label><select id="qa_status">${opts(['تم التنفيذ','جارى التنفيذ','لم يتم التنفيذ'],d.status)}</select>
+ </div><div class="row" style="margin-top:10px"><button class="btn" onclick="qaSave('${id||''}')">حفظ</button><button class="btn alt" onclick="hide()">إلغاء</button></div>`)}
+async function qaSave(id){const g=k=>{const e=$('qa_'+k);return e?String(e.value||'').trim():''};
+ const nc=g('nc'),dept=g('dept');if(!nc&&!dept){alert('اكتب وصف عدم المطابقة أو الإدارة');return}
+ const old=id?DB.records.find(r=>r.id==id).data||{}:{};
+ const mx=Math.max(0,...IX('qa').map(r=>+(((r.data||{}).no)||0)));
+ const d=Object.assign({},old,{k:'qa',no:g('no')||String(mx+1),date:g('date'),dept,place:g('place'),nc,corr:g('corr'),prev:g('prev'),prevReq:g('prevreq'),owner:g('owner'),follow:g('follow'),verify:g('verify'),due:g('due'),lastf:g('lastf'),prio:g('prio'),notes:g('notes'),status:g('status')});
+ const row={area:'iax',title:('ملاحظة توكيد جودة #'+d.no+' - '+(dept||'بدون إدارة')).slice(0,90),status:'approved',data:d};
+ try{if(id){const r=await rest('records?id=eq.'+id,'PATCH',row);Object.assign(DB.records.find(z=>z.id==id),r[0])}else{const r=await rest('records','POST',row);DB.records.push(r[0])}await logit((id?'تعديل':'إضافة')+' ملاحظة توكيد جودة #'+d.no);hide();render()}catch(e){alert(e.message)}}
+
 function paPts(){const t=IX('patpl')[0];return t?t.data.points:[]}
 function paStat(sc){const P=paPts(),ar={},ct={};let n=0,s=0,nc=0;P.forEach(p=>{const v=sc[p.no];if(!v)return;const d=PADEG[v];n++;s+=d;const bad=d<70;if(bad)nc++;[[ar,p.area],[ct,p.cat]].forEach(([o,k])=>{const q=o[k]=o[k]||{n:0,s:0,nc:0};q.n++;q.s+=d;if(bad)q.nc++})});return {n,avg:n?Math.round(s/n*10)/10:null,nc,ar,ct}}
 function paView(){if(paOpen){const x=DB.records.find(r=>r.id==paOpen);if(x)return paDetail(x);paOpen=null}
