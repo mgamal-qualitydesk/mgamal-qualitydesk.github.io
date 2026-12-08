@@ -1228,19 +1228,30 @@ function qaView(){
  const months=[...new Set(all.map(r=>qaMo(r.d)).filter(Boolean))].sort();
  const depts=[...new Set(all.map(r=>r.d.dept).filter(Boolean))].sort();
  const cnt={};QAST.forEach(s=>cnt[s]=0);all.forEach(r=>cnt[qaStOf(r.d)]++);
- const dep={};all.forEach(r=>{const k=r.d.dept||'(بدون إدارة)';dep[k]=(dep[k]||0)+1});
- const mo={};all.forEach(r=>{const k=qaMo(r.d);if(k)mo[k]=(mo[k]||0)+1});
+ const done=cnt['تم التنفيذ'],prog=cnt['جارى التنفيذ'],notd=cnt['لم يتم التنفيذ'],none=cnt['(بدون حالة)'];
+ const known=done+prog+notd,pct=known?Math.round(done/known*1000)/10:0;
+ const dep={};all.forEach(r=>{const k=r.d.dept||'(بدون إدارة)';const o=dep[k]=dep[k]||{t:0,d:0,p:0,n:0,x:0};o.t++;const s=qaStOf(r.d);if(s=='تم التنفيذ')o.d++;else if(s=='جارى التنفيذ')o.p++;else if(s=='لم يتم التنفيذ')o.n++;else o.x++});
+ const mo={};all.forEach(r=>{const k=qaMo(r.d);if(!k)return;const o=mo[k]=mo[k]||{t:0,d:0,p:0,n:0,x:0};o.t++;const s=qaStOf(r.d);if(s=='تم التنفيذ')o.d++;else if(s=='جارى التنفيذ')o.p++;else if(s=='لم يتم التنفيذ')o.n++;else o.x++});
  const ds=all.map(r=>r.d.date).filter(Boolean).sort();
+ const noDue=all.filter(r=>!r.d.due).length;
  const rows=all.filter(r=>(!qaDept||(r.d.dept||'(بدون إدارة)')==qaDept)&&(!qaSt||qaStOf(r.d)==qaSt)&&(!qaMonth||qaMo(r.d)==qaMonth)&&(!qaq||[r.d.no,r.d.dept,r.d.nc,r.d.owner,r.d.follow,r.d.verify,r.d.status,r.d.place,r.d.corr,r.d.prev,r.d.notes].join(' ').toLowerCase().includes(qaq)));
  rows.sort((a,b)=>String(b.d.date||'').localeCompare(String(a.d.date||''))||((+a.d.no||0)-(+b.d.no||0)));
  const sel=(pairs,v,allL)=>`<option value="">${allL}</option>`+pairs.map(p=>`<option value="${esc(p[0])}"${p[0]==v?' selected':''}>${esc(p[1])}</option>`).join('');
  const sh=(t,n)=>{t=String(t||'');return t.length>n?esc(t.slice(0,n))+'…':esc(t)};
  const tr=rows.slice(0,qaLim).map(r=>`<tr><td>${esc(r.d.no)}</td><td style="white-space:nowrap">${esc(r.d.date||'')}</td><td>${esc(r.d.dept||'')}</td><td title="${esc(r.d.nc)}">${sh(r.d.nc,90)}</td><td>${esc(r.d.owner||'')}</td><td>${esc(r.d.follow||'')}</td><td>${esc(r.d.verify||'')}</td><td>${esc(r.d.status||'')}</td><td style="white-space:nowrap"><button class="btn alt" onclick="qaForm('${r.x.id}')">تعديل</button> <button class="btn alt" onclick="iaDel('${r.x.id}')">حذف</button></td></tr>`).join('');
+ const tile=(l,v,c)=>`<div style="flex:1;min-width:104px;background:#f6f3ea;border-radius:10px;padding:8px;text-align:center"><div class="muted">${l}</div><div style="font-size:21px;font-weight:700;color:${c||'#222'}">${v}</div></div>`;
+ const dk=Object.keys(dep).sort((a,b)=>dep[b].t-dep[a].t);
+ const depRows=dk.map(k=>{const o=dep[k],b=o.d+o.p+o.n,p=b?Math.round(o.d/b*1000)/10:0;return `<tr><td>${esc(k)}</td><td>${o.t}</td><td>${o.d}</td><td>${o.p}</td><td>${o.n}</td><td>${o.x}</td><td>${p}%</td></tr>`}).join('');
+ const moRows=Object.keys(mo).sort().map(k=>{const o=mo[k],b=o.d+o.p+o.n,p=b?Math.round(o.d/b*1000)/10:0;return `<tr><td>${esc(qaMoL(k))}</td><td>${o.t}</td><td>${o.d}</td><td>${o.p}</td><td>${o.n}</td><td>${o.x}</td><td>${p}%</td></tr>`}).join('');
  return `<div class="card"><div class="row" style="flex-wrap:wrap;gap:10px"><b style="flex:1">ملاحظات توكيد الجودة الشهرية</b><button class="btn" onclick="qaForm('')">+ ملاحظة</button></div>
- <div class="muted">إجمالي ${all.length} ملاحظة${ds.length?' · من '+esc(ds[0])+' إلى '+esc(ds[ds.length-1]):''} · ${depts.length} إدارة</div>
- <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">${QAST.map(s=>`<span class="tag">${esc(s)}: ${cnt[s]}</span>`).join('')}</div></div>
- ${pBars('عدد الملاحظات لكل إدارة',Object.keys(dep).map(k=>[k,dep[k]]).sort((a,b)=>b[1]-a[1]),'')}
- ${pBars('عدد الملاحظات لكل شهر',Object.keys(mo).sort().map(k=>[qaMoL(k),mo[k]]),'')}
+ <div class="muted">إجمالي ${all.length} ملاحظة${ds.length?' · من '+esc(ds[0])+' إلى '+esc(ds[ds.length-1]):''} · ${depts.length} إدارة</div></div>
+ <div class="card"><b>الداش بورد</b>
+ <div class="row" style="gap:8px;margin-top:8px">${tile('إجمالي الحالات',all.length)}${tile('تم التنفيذ',done,'#2a7a3a')}${tile('جارى التنفيذ',prog,'#a5791f')}${tile('لم يتم التنفيذ',notd,'#a33')}${tile('بدون حالة',none,'#777')}${tile('نسبة التنفيذ',pct+'%')}</div>
+ <div class="muted" style="margin-top:8px">نسبة التنفيذ = تم التنفيذ ÷ (تم + جارى + لم يتم) = ${done} ÷ ${known}${none?' · '+none+' ملاحظة بدون حالة مش داخلة في النسبة':''}${noDue?' · عدد الأيام المتبقية مش متاح لأن تاريخ التنفيذ المتوقع فاضي في '+noDue+' من '+all.length+' ملاحظة (خلية الإكسل كانت #REF!)':''}</div></div>
+ ${pBars('عدد الملاحظات لكل إدارة',dk.map(k=>[k,dep[k].t]),'')}
+ <div class="card"><b>حالة التنفيذ لكل إدارة</b><div style="overflow:auto"><table><thead><tr><th>الإدارة</th><th>إجمالي</th><th>تم</th><th>جارى</th><th>لم يتم</th><th>بدون</th><th>نسبة التنفيذ</th></tr></thead><tbody>${depRows}</tbody></table></div></div>
+ ${pBars('الاتجاه الشهري (عدد الملاحظات)',Object.keys(mo).sort().map(k=>[qaMoL(k),mo[k].t]),'')}
+ <div class="card"><b>الاتجاه الشهري</b><div style="overflow:auto"><table><thead><tr><th>الشهر</th><th>إجمالي</th><th>تم</th><th>جارى</th><th>لم يتم</th><th>بدون</th><th>نسبة التنفيذ</th></tr></thead><tbody>${moRows}</tbody></table></div></div>
  <div class="card"><div class="row" style="flex-wrap:wrap"><b style="flex:1">الملاحظات (${rows.length})</b>
  <select onchange="qaFil('mo',this.value)" style="max-width:150px">${sel(months.map(m=>[m,qaMoL(m)]),qaMonth,'كل الشهور')}</select>
  <select onchange="qaFil('dept',this.value)" style="max-width:150px">${sel(depts.map(d=>[d,d]),qaDept,'كل الإدارات')}</select>
