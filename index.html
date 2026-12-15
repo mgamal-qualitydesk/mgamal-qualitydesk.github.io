@@ -1159,6 +1159,7 @@ async function mcApply(rec){
 }
 function mcToast(m){let d=document.getElementById('mctoast');if(!d){d=document.createElement('div');d.id='mctoast';d.style.cssText='position:fixed;bottom:14px;left:14px;right:14px;max-width:520px;margin:auto;background:#2f4a3a;color:#fff;padding:10px 12px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 14px #0004;white-space:pre-wrap';document.body.appendChild(d)}d.textContent=m;clearTimeout(window._mcT);window._mcT=setTimeout(()=>{try{d.remove()}catch(e){}},9000)}
 async function mcApplyAndTell(rec){if(!rec)return null;try{const r=await mcApply(rec);
+ try{const el=document.getElementById('mclink');if(el)el.textContent=mcLinkText(rec)}catch(e){}
  mcToast(r.ok?('✅ النتيجة اتسجلت في أمر التحميل '+r.order+':\n'+r.items.join(' · ')+(r.res?' — '+r.res:' — من غير نتيجة')+(r.cno?' · شهادة '+r.cno:'')+(r.kept&&r.kept.length?'\nسيبت زي ما هي: '+r.kept.join(' / '):'')+(r.skip&&r.skip.length?'\nفيهم شهادتين قبل كده: '+r.skip.join(' / '):'')):('⚠ '+r.msg));
  return r}catch(e){mcToast('⚠ تعذر الربط بأمر التحميل: '+e.message);return {ok:false,msg:e.message}}}
 function mrlcHtml(x){const v=x.data.v,td='border:1px solid #444;padding:4px 6px;vertical-align:top',rows=x.data.rows||[],C=mrlcCalc(v,rows),cl=t=>esc((t||'').replace(/\s*\[\d+\]$/,''));
