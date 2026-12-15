@@ -1072,7 +1072,95 @@ async function mrlcSave(){mrlcSync();const v=_mc.v;if(!(v.h_cno||'').trim()){ale
  const dup=mrlcRecs().find(r=>r.id!=_mc.id&&(r.data.v.h_cno||'').trim().toLowerCase()==v.h_cno.trim().toLowerCase());if(dup&&!confirm('رقم الشهادة ده متسجل قبل كده ('+dup.data.serial+'). تحفظ برضو؟'))return;
  const serial=x?x.data.serial:await mrlcFresh();
  const row={area:'mrl',title:'شهادة تحليل متبقيات '+v.h_cno+((v.h_samp||v.h_prod)?' - '+(v.h_samp||v.h_prod).replace(/\s*\[\d+\]$/,''):''),date:/^\d{4}-\d\d-\d\d$/.test(v.h_rep||'')?v.h_rep:null,status:v.h_dec=='مطابق'?'approved':'review',extra:(v.h_dec||''),notes:'',expires:null,remind_days:0,branch:null,data:{type:'mrlc',serial,v,rows}};
- try{if(x){const r=await rest('records?id=eq.'+x.id,'PATCH',row);Object.assign(x,r[0]);await logit('تعديل شهادة تحليل '+serial)}else{const r=await rest('records','POST',row);r[0].files=[];DB.records.unshift(r[0]);await logit('شهادة تحليل جديدة '+serial)}hide();render()}catch(e){alert(e.message)}}
+ try{if(x){const r=await rest('records?id=eq.'+x.id,'PATCH',row);Object.assign(x,r[0]);await logit('تعديل شهادة تحليل '+serial)}else{const r=await rest('records','POST',row);r[0].files=[];DB.records.unshift(r[0]);await logit('شهادة تحليل جديدة '+serial)}
+  const saved=x||DB.records[0];hide();render();await mcApplyAndTell(saved)}catch(e){alert(e.message)}}
+// ---------- link analysis certificates (MRC) to loading orders (2026-12-15)
+const mcS=s=>String(s==null?'':s).trim();
+const mcNormJob=s=>{const d=String(s==null?'':s).replace(/[^0-9]/g,'');return d?String(parseInt(d,10)):''};
+const mcNormLot=s=>String(s==null?'':s).toUpperCase().replace(/\s+/g,'');
+const mcNormTxt=s=>String(s==null?'':s).toUpperCase().replace(/\s+/g,'');
+const MC_REV={pass:'approved',fail:'rejacted'};
+function mcOrderRows(rec){const v=rec.data.v||{},o=[];for(let i=0;i<12;i++){if((v['t'+i+'_prod']||v['t'+i+'_lot']))o.push({i,prod:v['t'+i+'_prod']||'',lot:v['t'+i+'_lot']||'',cno:v['t'+i+'_cno']||'',cno2:v['t'+i+'_cno2']||'',review:v['t'+i+'_review']||'',review2:v['t'+i+'_review2']||''})}return o}
+function mcCertResult(v,rows){
+ let st='';try{const C=mrlcCalc(v,rows||[]),mk=mrlcDestMk(v.h_dest);st=mk?(C.sum[mk]||''):(C.sum.all||'')}catch(e){st=''}
+ const d=mcS(v.h_dec);
+ if(d=='غير مطابق')return 'fail';
+ if(d=='مطابق'&&!st)return 'pass';
+ return st;
+}
+function mcFindOrder(v){
+ const jn=mcNormJob(v.h_job),ln=mcNormLot(v.h_lot);
+ let cands=jn?DB.records.filter(r=>dtype(r)=='lord'&&mcNormJob((r.data.v||{}).h_job)==jn):[];
+ let how=jn?'job':'';
+ if(!cands.length&&ln){cands=DB.records.filter(r=>dtype(r)=='lord'&&mcOrderRows(r).some(x=>mcNormLot(x.lot)==ln));how='lot'}
+ if(cands.length>1&&ln){const f=cands.filter(r=>mcOrderRows(r).some(x=>mcNormLot(x.lot)==ln));if(f.length)cands=f;how='job+lot'}
+ return {orders:cands,how}
+}
+function mcPickRows(rec,v){
+ const rows=mcOrderRows(rec),ln=mcNormLot(v.h_lot);
+ let m=ln?rows.filter(r=>mcNormLot(r.lot)==ln):[];
+ if(!m.length){
+  const ar=String(v.h_prod||'').split('|').pop().split('[')[0].trim();
+  if(ar)m=rows.filter(r=>{const p=String(r.prod||'').trim();return p&&(p.includes(ar)||ar.includes(p))});
+  if(!m.length&&rows.length==1)m=rows;
+ }
+ return m;
+}
+function mcLinkText(x){
+ const v=(x.data||{}).v||{};
+ try{
+  const f=mcFindOrder(v);
+  if(!f.orders.length)return 'أمر التحميل: مفيش أمر تحميل مطابق لكود '+(mcS(v.h_job)||'(فاضي)')+(mcS(v.h_lot)?' ولا لوط '+v.h_lot:'');
+  if(f.orders.length>1)return 'أمر التحميل: فيه '+f.orders.length+' أوامر بنفس الكود ('+f.orders.map(o=>o.data.serial).join(' / ')+') — محتاج اللوط يبقى مكتوب';
+  const o=f.orders[0],pk=mcPickRows(o,v);
+  if(!pk.length)return 'أمر التحميل '+o.data.serial+': مفيش صنف فيه باللوط '+(mcS(v.h_lot)||'(فاضي)');
+  const cn=mcNormTxt(v.h_cno);
+  return 'أمر التحميل '+o.data.serial+': '+pk.map(r=>{
+   const a=mcS(r.cno),b=mcS(r.cno2);
+   const hit=(a&&mcNormTxt(a)==cn)?'1':(b&&mcNormTxt(b)==cn)?'2':'';
+   return (r.prod||('صف '+(r.i+1)))+' — '+(hit?'الشهادة مسجلة'+(hit=='2'?' (شهادة 2)':''):'لسه مش مسجلة');
+  }).join(' · ');
+ }catch(e){return ''}
+}
+async function mcApply(rec){
+ const v=(rec.data||{}).v||{},rows=(rec.data||{}).rows||[];
+ const res=mcCertResult(v,rows),rev=MC_REV[res]||'',cno=mcS(v.h_cno);
+ const f=mcFindOrder(v);
+ if(!f.orders.length)return {ok:false,msg:'مفيش أمر تحميل بالكود '+(mcS(v.h_job)||'(فاضي)')+(mcS(v.h_lot)?' أو باللوط '+v.h_lot:'')+' — مفيش حاجة اتسجلت.'};
+ if(f.orders.length>1)return {ok:false,msg:'فيه '+f.orders.length+' أوامر تحميل بنفس الكود ('+f.orders.map(o=>o.data.serial).join(' / ')+') — محتاج اللوط عشان أعرف أسجل على مين.'};
+ const o=f.orders[0],picked=mcPickRows(o,v);
+ if(!picked.length)return {ok:false,msg:'لقيت أمر التحميل '+o.data.serial+' بس مفيش صنف فيه باللوط '+(mcS(v.h_lot)||'(فاضي)')+' — مفيش حاجة اتسجلت.'};
+ if(picked.length>1&&!mcNormLot(v.h_lot))return {ok:false,msg:'أمر التحميل '+o.data.serial+' فيه '+picked.length+' أصناف واللوط مش مكتوب في الشهادة — اكتب اللوط عشان أعرف أسجل على مين.'};
+ const nv=Object.assign({},o.data.v),done=[],skip=[],kept=[];
+ picked.forEach(r=>{
+  const cur=mcS(r.cno),cur2=mcS(r.cno2);
+  let sfx=null;
+  if(!cur||mcNormTxt(cur)==mcNormTxt(cno))sfx='';
+  else if(!cur2||mcNormTxt(cur2)==mcNormTxt(cno))sfx='2';
+  else{skip.push(r.prod||('صف '+(r.i+1)));return}
+  const nm=r.prod||('صف '+(r.i+1));
+  nv['t'+r.i+'_cno'+sfx]=cno;
+  if(/^\d{4}-\d\d-\d\d$/.test(mcS(v.h_rep)))nv['t'+r.i+'_cdate'+sfx]=v.h_rep;
+  if(/^\d{4}-\d\d-\d\d$/.test(mcS(v.h_anal)))nv['t'+r.i+'_sdate'+sfx]=v.h_anal;
+  if(['FDSC','Qcap'].indexOf(mcS(v.h_lab))>=0)nv['t'+r.i+'_lab'+sfx]=v.h_lab;
+  if(!mcS(nv['t'+r.i+'_atype'+sfx]))nv['t'+r.i+'_atype'+sfx]='Pesticides';
+  if(rev){
+   const have=mcS(nv['t'+r.i+'_review'+sfx]);
+   if(!have||have==rev)nv['t'+r.i+'_review'+sfx]=rev;
+   else if(rev=='rejacted')nv['t'+r.i+'_review'+sfx]=rev;
+   else kept.push(nm+' (مكتوب '+have+')');
+  }
+  done.push(nm+(sfx=='2'?' (شهادة 2)':''));
+ });
+ if(!done.length)return {ok:false,msg:'الأصناف دي عندها شهادتين مسجلين قبل كده ('+skip.join(' / ')+') — مفيش حاجة اتغيرت.'};
+ const r=await rest('records?id=eq.'+o.id,'PATCH',{data:Object.assign({},o.data,{v:nv})});Object.assign(o,r[0]);
+ try{await logit('شهادة التحليل '+rec.data.serial+' ('+cno+') اتسجلت في أمر التحميل '+o.data.serial+': '+done.join(' / ')+' — '+(rev||'مفيش نتيجة'))}catch(e){}
+ return {ok:true,order:o.data.serial,items:done,res:rev,cno,skip,kept};
+}
+function mcToast(m){let d=document.getElementById('mctoast');if(!d){d=document.createElement('div');d.id='mctoast';d.style.cssText='position:fixed;bottom:14px;left:14px;right:14px;max-width:520px;margin:auto;background:#2f4a3a;color:#fff;padding:10px 12px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 14px #0004;white-space:pre-wrap';document.body.appendChild(d)}d.textContent=m;clearTimeout(window._mcT);window._mcT=setTimeout(()=>{try{d.remove()}catch(e){}},9000)}
+async function mcApplyAndTell(rec){if(!rec)return null;try{const r=await mcApply(rec);
+ mcToast(r.ok?('✅ النتيجة اتسجلت في أمر التحميل '+r.order+':\n'+r.items.join(' · ')+(r.res?' — '+r.res:' — من غير نتيجة')+(r.cno?' · شهادة '+r.cno:'')+(r.kept&&r.kept.length?'\nسيبت زي ما هي: '+r.kept.join(' / '):'')+(r.skip&&r.skip.length?'\nفيهم شهادتين قبل كده: '+r.skip.join(' / '):'')):('⚠ '+r.msg));
+ return r}catch(e){mcToast('⚠ تعذر الربط بأمر التحميل: '+e.message);return {ok:false,msg:e.message}}}
 function mrlcHtml(x){const v=x.data.v,td='border:1px solid #444;padding:4px 6px;vertical-align:top',rows=x.data.rows||[],C=mrlcCalc(v,rows),cl=t=>esc((t||'').replace(/\s*\[\d+\]$/,''));
  const grp=(title,keys)=>{const fl=MC_HEAD.filter(h=>keys.includes(h[0]));return `<table style="width:100%;border-collapse:collapse;margin-bottom:8px"><tr><td style="${td};background:#e8e8e8" colspan="4"><b>${title}</b></td></tr>`+fl.reduce((a,h,i,arr)=>i%2?a:a.concat([arr.slice(i,i+2)]),[]).map(p=>'<tr>'+p.map(([k,l])=>`<td style="${td};background:#f3f3f3;width:18%"><b>${esc(l.split(' (')[0])}</b></td><td style="${td};width:32%">${cl(v['h_'+k])}</td>`).join('')+(p.length<2?`<td style="${td}" colspan="2"></td>`:'')+'</tr>').join('')+'</table>'};
  return `<table style="width:100%;border-collapse:collapse;margin-bottom:8px"><tr><td style="${td};width:22%;text-align:center"><img src="${LOGO}" style="height:48px"></td><td style="${td};text-align:center"><b>بستانا للصناعات الغذائية</b><br>إدارة الجودة<br><b style="font-size:16px">شهادة تحليل متبقيات المبيدات</b></td><td style="${td};width:26%;font-size:12px">الرقم التسلسلي: ${esc(x.data.serial)}</td></tr></table>
@@ -1083,6 +1171,7 @@ function mrlcHtml(x){const v=x.data.v,td='border:1px solid #444;padding:4px 6px;
  <table style="width:100%;border-collapse:collapse;margin-bottom:8px">${v.h_concl?`<tr><td style="${td};background:#f3f3f3;width:18%"><b>خلاصة المعمل</b></td><td style="${td}">${esc(v.h_concl)}</td></tr>`:''}<tr><td style="${td};background:#f3f3f3;width:18%"><b>القرار</b></td><td style="${td}"><b>${esc(v.h_dec||'')}</b></td></tr>${v.h_mgr?`<tr><td style="${td};background:#f3f3f3"><b>Lab Manager</b></td><td style="${td}">${esc(v.h_mgr)}</td></tr>`:''}${v.h_dir?`<tr><td style="${td};background:#f3f3f3"><b>Managing Director</b></td><td style="${td}">${esc(v.h_dir)}</td></tr>`:''}${v.h_notes?`<tr><td style="${td};background:#f3f3f3"><b>ملاحظات</b></td><td style="${td}">${esc(v.h_notes)}</td></tr>`:''}</table>`}
 function mrlcView(id){const x=DB.records.find(r=>r.id==id);if(!x)return;const list=fl(x);
  show(`<div class="row"><b style="flex:1">${esc(x.data.serial)}</b>${mrlcDestBadge(x.data.v,x.data.rows||[])} ${tag(x.status)}</div><div style="max-height:52vh;overflow:auto;background:#fff;padding:8px;border:1px solid #ddd;font-size:13px">${mrlcHtml(x)}</div>
+ <div class="muted" id="mclink" style="font-size:12px;margin:6px 0">${esc(mcLinkText(x))}</div><div class="row" style="margin-bottom:6px"><button class="btn alt" onclick="mcApplyAndTell(DB.records.find(r=>r.id=='${id}'))">تسجيل النتيجة في أمر التحميل</button></div>
  <h4>الشهادة الأصلية (ملف)</h4><div>${list.map(f=>`<div class="row" style="padding:4px 0"><span style="flex:1">📎 ${esc(f.name)} <span class="muted">${fmtSize(f.size)}</span></span>${canPrev(f.name)?`<button class="btn" onclick="prev('${f.id}')">فتح</button>`:''}<button class="btn alt" onclick="dl('${f.id}')">تنزيل الأصل</button></div>`).join('')||'<p class="muted">مفيش ملف مرفوع</p>'}</div>
  <input type="file" id="fi" accept=".pdf,.png,.jpg,.jpeg,.xlsx,.xls,.csv,.doc,.docx" onchange="upload('${id}')"><p class="muted" id="upmsg">الحد الأقصى ${MAXMB}MB.</p>
  <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn" onclick="mrlcPrint('${id}')">طباعة / PDF</button><button class="btn alt" onclick="mrlcForm('${id}')">تعديل</button><button class="btn alt" id="del" onclick="del('${id}')">حذف</button><button class="btn alt" onclick="hide()">إغلاق</button></div>`)}
