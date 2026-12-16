@@ -1074,94 +1074,125 @@ async function mrlcSave(){mrlcSync();const v=_mc.v;if(!(v.h_cno||'').trim()){ale
  const row={area:'mrl',title:'شهادة تحليل متبقيات '+v.h_cno+((v.h_samp||v.h_prod)?' - '+(v.h_samp||v.h_prod).replace(/\s*\[\d+\]$/,''):''),date:/^\d{4}-\d\d-\d\d$/.test(v.h_rep||'')?v.h_rep:null,status:v.h_dec=='مطابق'?'approved':'review',extra:(v.h_dec||''),notes:'',expires:null,remind_days:0,branch:null,data:{type:'mrlc',serial,v,rows}};
  try{if(x){const r=await rest('records?id=eq.'+x.id,'PATCH',row);Object.assign(x,r[0]);await logit('تعديل شهادة تحليل '+serial)}else{const r=await rest('records','POST',row);r[0].files=[];DB.records.unshift(r[0]);await logit('شهادة تحليل جديدة '+serial)}
   const saved=x||DB.records[0];hide();render();await mcApplyAndTell(saved)}catch(e){alert(e.message)}}
-// ---------- link analysis certificates (MRC) to loading orders (2026-12-15)
+// ---------- link analysis certificates (MRC) to loading orders (2026-12-15, strict matching)
 const mcS=s=>String(s==null?'':s).trim();
 const mcNormJob=s=>{const d=String(s==null?'':s).replace(/[^0-9]/g,'');return d?String(parseInt(d,10)):''};
 const mcNormLot=s=>String(s==null?'':s).toUpperCase().replace(/\s+/g,'');
 const mcNormTxt=s=>String(s==null?'':s).toUpperCase().replace(/\s+/g,'');
 const MC_REV={pass:'approved',fail:'rejacted'};
-function mcOrderRows(rec){const v=rec.data.v||{},o=[];for(let i=0;i<12;i++){if((v['t'+i+'_prod']||v['t'+i+'_lot']))o.push({i,prod:v['t'+i+'_prod']||'',lot:v['t'+i+'_lot']||'',cno:v['t'+i+'_cno']||'',cno2:v['t'+i+'_cno2']||'',review:v['t'+i+'_review']||'',review2:v['t'+i+'_review2']||''})}return o}
+function mcOrderRows(rec){const v=(rec.data||{}).v||{},o=[];for(let i=0;i<12;i++){if((v['t'+i+'_prod']||v['t'+i+'_lot']))o.push({i,prod:v['t'+i+'_prod']||'',lot:v['t'+i+'_lot']||'',cno:v['t'+i+'_cno']||'',cno2:v['t'+i+'_cno2']||''})}return o}
+// result only from the certificate's own destination market; a human "not conforming" always wins
 function mcCertResult(v,rows){
- let st='';try{const C=mrlcCalc(v,rows||[]),mk=mrlcDestMk(v.h_dest);st=mk?(C.sum[mk]||''):(C.sum.all||'')}catch(e){st=''}
- const d=mcS(v.h_dec);
- if(d=='غير مطابق')return 'fail';
- if(d=='مطابق'&&!st)return 'pass';
+ const mk=mrlcDestMk(v.h_dest);let st='';
+ if(mk){try{st=mrlcCalc(v,rows||[]).sum[mk]||''}catch(e){st=''}}
+ if(mcS(v.h_dec)=='غير مطابق')return 'fail';
  return st;
 }
+function mcOrdMarket(rec){const v=(rec.data||{}).v||{};return mrlcDestMk(v.h_dest)||mrlcDestMk(v.ddest)||mrlcDestMk(v.dest)||''}
+// the job order alone must resolve to exactly one loading order
 function mcFindOrder(v){
- const jn=mcNormJob(v.h_job),ln=mcNormLot(v.h_lot);
- let cands=jn?DB.records.filter(r=>dtype(r)=='lord'&&mcNormJob((r.data.v||{}).h_job)==jn):[];
- let how=jn?'job':'';
- if(!cands.length&&ln){cands=DB.records.filter(r=>dtype(r)=='lord'&&mcOrderRows(r).some(x=>mcNormLot(x.lot)==ln));how='lot'}
- if(cands.length>1&&ln){const f=cands.filter(r=>mcOrderRows(r).some(x=>mcNormLot(x.lot)==ln));if(f.length)cands=f;how='job+lot'}
- return {orders:cands,how}
+ const jn=mcNormJob(v.h_job);
+ if(!jn)return {orders:[],why:'كود أمر التحميل (Job Order) فاضي في الشهادة'};
+ const c=DB.records.filter(r=>dtype(r)=='lord'&&mcNormJob((r.data.v||{}).h_job)==jn);
+ if(!c.length)return {orders:[],why:'مفيش أمر تحميل بالكود '+mcS(v.h_job)};
+ if(c.length>1)return {orders:c,why:'فيه '+c.length+' أوامر تحميل بنفس الكود ('+c.map(o=>o.data.serial).join(' / ')+')'};
+ return {orders:c,why:''}
 }
+// the lot alone must resolve to exactly one product row on that order
 function mcPickRows(rec,v){
- const rows=mcOrderRows(rec),ln=mcNormLot(v.h_lot);
- let m=ln?rows.filter(r=>mcNormLot(r.lot)==ln):[];
- if(!m.length){
-  const ar=String(v.h_prod||'').split('|').pop().split('[')[0].trim();
-  if(ar)m=rows.filter(r=>{const p=String(r.prod||'').trim();return p&&(p.includes(ar)||ar.includes(p))});
-  if(!m.length&&rows.length==1)m=rows;
- }
- return m;
+ const ln=mcNormLot(v.h_lot);
+ if(!ln)return {rows:[],why:'اللوط فاضي في الشهادة'};
+ const rows=mcOrderRows(rec).filter(r=>mcNormLot(r.lot)==ln);
+ if(!rows.length)return {rows:[],why:'مفيش صنف في '+rec.data.serial+' باللوط '+mcS(v.h_lot)};
+ if(rows.length>1)return {rows,why:'اللوط '+mcS(v.h_lot)+' متكرر على '+rows.length+' أصناف في '+rec.data.serial};
+ return {rows,why:''}
 }
-function mcLinkText(x){
- const v=(x.data||{}).v||{};
- try{
-  const f=mcFindOrder(v);
-  if(!f.orders.length)return 'أمر التحميل: مفيش أمر تحميل مطابق لكود '+(mcS(v.h_job)||'(فاضي)')+(mcS(v.h_lot)?' ولا لوط '+v.h_lot:'');
-  if(f.orders.length>1)return 'أمر التحميل: فيه '+f.orders.length+' أوامر بنفس الكود ('+f.orders.map(o=>o.data.serial).join(' / ')+') — محتاج اللوط يبقى مكتوب';
-  const o=f.orders[0],pk=mcPickRows(o,v);
-  if(!pk.length)return 'أمر التحميل '+o.data.serial+': مفيش صنف فيه باللوط '+(mcS(v.h_lot)||'(فاضي)');
-  const cn=mcNormTxt(v.h_cno);
-  return 'أمر التحميل '+o.data.serial+': '+pk.map(r=>{
-   const a=mcS(r.cno),b=mcS(r.cno2);
-   const hit=(a&&mcNormTxt(a)==cn)?'1':(b&&mcNormTxt(b)==cn)?'2':'';
-   return (r.prod||('صف '+(r.i+1)))+' — '+(hit?'الشهادة مسجلة'+(hit=='2'?' (شهادة 2)':''):'لسه مش مسجلة');
-  }).join(' · ');
- }catch(e){return ''}
+// decide where a certificate would go, and whether an automatic write is allowed
+function mcPlan(rec){
+ const v=(rec.data||{}).v||{},rows=(rec.data||{}).rows||[];
+ const f=mcFindOrder(v);
+ if(f.orders.length!=1)return {ok:false,why:f.why,order:null,row:null};
+ const o=f.orders[0],p=mcPickRows(o,v);
+ if(p.rows.length!=1)return {ok:false,why:p.why,order:o,row:null};
+ const r=p.rows[0],cno=mcS(v.h_cno);
+ if(!cno)return {ok:false,why:'الشهادة ملهاش رقم',order:o,row:r};
+ const cur=mcS(r.cno),cur2=mcS(r.cno2);let sfx='';
+ if(cur&&mcNormTxt(cur)!=mcNormTxt(cno)){
+  if(cur2&&mcNormTxt(cur2)!=mcNormTxt(cno))return {ok:false,why:'الصنف ده عليه شهادتين تانيين ('+cur+' / '+cur2+')',order:o,row:r};
+  sfx='2';
+ }
+ const cm=mrlcDestMk(v.h_dest),om=mcOrdMarket(o);let res='',why='';
+ if(!cm)why='الشهادة ملهاش وجهة معروفة (EU/US/GSO)';
+ else if(!om)why='وجهة أمر التحميل مش معروفة';
+ else if(cm!=om)why='الشهادة لسوق '+cm.toUpperCase()+' والأمر لسوق '+om.toUpperCase();
+ else res=mcCertResult(v,rows);
+ if(!why&&!res)why='نتيجة الشهادة مش معروفة';
+ return {ok:!why,why,order:o,row:r,sfx,res,rev:MC_REV[res]||'',cno};
+}
+function mcTgt(p){if(!p||!p.order)return '';let t='أمر التحميل '+p.order.data.serial;if(p.row)t+=' · '+(mcS(p.row.prod)||('صف '+(p.row.i+1)))+(p.sfx=='2'?' (شهادة 2)':'');return t}
+async function mcWrite(rec,o,r,sfx,rev){
+ const v=(rec.data||{}).v||{},nv=Object.assign({},o.data.v),cno=mcS(v.h_cno);
+ nv['t'+r.i+'_cno'+sfx]=cno;
+ if(/^\d{4}-\d\d-\d\d$/.test(mcS(v.h_rep)))nv['t'+r.i+'_cdate'+sfx]=v.h_rep;
+ if(/^\d{4}-\d\d-\d\d$/.test(mcS(v.h_anal)))nv['t'+r.i+'_sdate'+sfx]=v.h_anal;
+ if(['FDSC','Qcap'].indexOf(mcS(v.h_lab))>=0)nv['t'+r.i+'_lab'+sfx]=v.h_lab;
+ if(!mcS(nv['t'+r.i+'_atype'+sfx]))nv['t'+r.i+'_atype'+sfx]='Pesticides';
+ if(rev){const have=mcS(nv['t'+r.i+'_review'+sfx]);if(!have||have==rev||rev=='rejacted')nv['t'+r.i+'_review'+sfx]=rev}
+ const res=await rest('records?id=eq.'+o.id,'PATCH',{data:Object.assign({},o.data,{v:nv})});Object.assign(o,res[0]);
+ try{await logit('شهادة التحليل '+rec.data.serial+' ('+cno+') اتسجلت في أمر التحميل '+o.data.serial+' · '+(mcS(r.prod)||'')+' — '+(rev||'مفيش نتيجة'))}catch(e){}
+ return {order:o.data.serial,item:(mcS(r.prod)||('صف '+(r.i+1)))+(sfx=='2'?' (شهادة 2)':''),res:rev,cno};
 }
 async function mcApply(rec){
- const v=(rec.data||{}).v||{},rows=(rec.data||{}).rows||[];
- const res=mcCertResult(v,rows),rev=MC_REV[res]||'',cno=mcS(v.h_cno);
- const f=mcFindOrder(v);
- if(!f.orders.length)return {ok:false,msg:'مفيش أمر تحميل بالكود '+(mcS(v.h_job)||'(فاضي)')+(mcS(v.h_lot)?' أو باللوط '+v.h_lot:'')+' — مفيش حاجة اتسجلت.'};
- if(f.orders.length>1)return {ok:false,msg:'فيه '+f.orders.length+' أوامر تحميل بنفس الكود ('+f.orders.map(o=>o.data.serial).join(' / ')+') — محتاج اللوط عشان أعرف أسجل على مين.'};
- const o=f.orders[0],picked=mcPickRows(o,v);
- if(!picked.length)return {ok:false,msg:'لقيت أمر التحميل '+o.data.serial+' بس مفيش صنف فيه باللوط '+(mcS(v.h_lot)||'(فاضي)')+' — مفيش حاجة اتسجلت.'};
- if(picked.length>1&&!mcNormLot(v.h_lot))return {ok:false,msg:'أمر التحميل '+o.data.serial+' فيه '+picked.length+' أصناف واللوط مش مكتوب في الشهادة — اكتب اللوط عشان أعرف أسجل على مين.'};
- const nv=Object.assign({},o.data.v),done=[],skip=[],kept=[];
- picked.forEach(r=>{
-  const cur=mcS(r.cno),cur2=mcS(r.cno2);
-  let sfx=null;
-  if(!cur||mcNormTxt(cur)==mcNormTxt(cno))sfx='';
-  else if(!cur2||mcNormTxt(cur2)==mcNormTxt(cno))sfx='2';
-  else{skip.push(r.prod||('صف '+(r.i+1)));return}
-  const nm=r.prod||('صف '+(r.i+1));
-  nv['t'+r.i+'_cno'+sfx]=cno;
-  if(/^\d{4}-\d\d-\d\d$/.test(mcS(v.h_rep)))nv['t'+r.i+'_cdate'+sfx]=v.h_rep;
-  if(/^\d{4}-\d\d-\d\d$/.test(mcS(v.h_anal)))nv['t'+r.i+'_sdate'+sfx]=v.h_anal;
-  if(['FDSC','Qcap'].indexOf(mcS(v.h_lab))>=0)nv['t'+r.i+'_lab'+sfx]=v.h_lab;
-  if(!mcS(nv['t'+r.i+'_atype'+sfx]))nv['t'+r.i+'_atype'+sfx]='Pesticides';
-  if(rev){
-   const have=mcS(nv['t'+r.i+'_review'+sfx]);
-   if(!have||have==rev)nv['t'+r.i+'_review'+sfx]=rev;
-   else if(rev=='rejacted')nv['t'+r.i+'_review'+sfx]=rev;
-   else kept.push(nm+' (مكتوب '+have+')');
-  }
-  done.push(nm+(sfx=='2'?' (شهادة 2)':''));
- });
- if(!done.length)return {ok:false,msg:'الأصناف دي عندها شهادتين مسجلين قبل كده ('+skip.join(' / ')+') — مفيش حاجة اتغيرت.'};
- const r=await rest('records?id=eq.'+o.id,'PATCH',{data:Object.assign({},o.data,{v:nv})});Object.assign(o,r[0]);
- try{await logit('شهادة التحليل '+rec.data.serial+' ('+cno+') اتسجلت في أمر التحميل '+o.data.serial+': '+done.join(' / ')+' — '+(rev||'مفيش نتيجة'))}catch(e){}
- return {ok:true,order:o.data.serial,items:done,res:rev,cno,skip,kept};
+ const p=mcPlan(rec);
+ if(!p.ok)return {ok:false,msg:p.why,target:mcTgt(p)};
+ const r=await mcWrite(rec,p.order,p.row,p.sfx,p.rev);
+ return {ok:true,order:r.order,items:[r.item],res:r.res,cno:r.cno};
+}
+// candidates for a manual link: only rows whose lot matches the certificate
+function mcCands(x){
+ const v=(x.data||{}).v||{},ln=mcNormLot(v.h_lot),jn=mcNormJob(v.h_job),out=[];
+ if(!ln)return out;
+ DB.records.filter(r=>dtype(r)=='lord'&&(!jn||mcNormJob((r.data.v||{}).h_job)==jn)).forEach(o=>mcOrderRows(o).forEach(r=>{if(mcNormLot(r.lot)==ln)out.push({order:o,row:r})}));
+ return out.slice(0,30);
+}
+// certificate view block: status line + manual link control
+function mcLinkHtml(x){
+ let h='';
+ try{
+  const p=mcPlan(x);
+  if(p.ok)return '<div class="ok" style="font-size:12px">✅ هيتسجل أوتوماتيك في '+esc(mcTgt(p))+(p.rev?' — '+esc(p.rev):' — من غير نتيجة')+'</div>';
+  h='<div class="warn" style="font-size:12px">⏳ مش هيتسجل أوتوماتيك: '+esc(p.why)+'</div>';
+  const t=mcTgt(p);
+  if(t)h+='<div class="muted" style="font-size:12px">المكان المتوقع: '+esc(t)+'</div>';
+  const C=mcCands(x);
+  if(C.length){
+   h+='<div class="muted" style="font-size:12px;margin-top:4px">اختار الصنف اللي عايز تربط بيه بإيدك:</div><select id="mcsel" style="max-width:100%">'+C.map((c,i)=>'<option value="'+i+'">'+esc(c.order.data.serial+' · '+(mcS(c.row.prod)||('صف '+(c.row.i+1)))+' · '+(mcS(c.row.lot)||'بدون لوط'))+'</option>').join('')+'</select><div class="row" style="margin:4px 0"><button class="btn alt" onclick="mcManual(\''+x.id+'\')">اربط الصنف المختار</button></div>';
+  }else h+='<div class="muted" style="font-size:12px">مفيش صنف مرشح باللوط ده — راجع الكود واللوط في الشهادة.</div>';
+ }catch(e){}
+ return h;
+}
+async function mcManual(id){
+ const x=DB.records.find(r=>r.id==id);if(!x)return;
+ const C=mcCands(x),s=document.getElementById('mcsel');
+ if(!C.length||!s){mcToast('مفيش أصناف مرشحة');return}
+ const c=C[+s.value]||C[0],v=x.data.v,cno=mcS(v.h_cno);
+ if(!cno){mcToast('الشهادة ملهاش رقم');return}
+ const cur=mcS(c.row.cno),cur2=mcS(c.row.cno2);let sfx='';
+ if(cur&&mcNormTxt(cur)!=mcNormTxt(cno)){if(cur2&&mcNormTxt(cur2)!=mcNormTxt(cno)){mcToast('الصنف ده عليه شهادتين تانيين');return}sfx='2'}
+ const rev=MC_REV[mcCertResult(v,x.data.rows||[])]||'';
+ if(!confirm('هتسجل الشهادة '+cno+' في '+c.order.data.serial+' · '+(mcS(c.row.prod)||('صف '+(c.row.i+1)))+(rev?' — '+rev:' — من غير نتيجة')+'؟'))return;
+ try{const r=await mcWrite(x,c.order,c.row,sfx,rev);mcToast('✅ اتسجلت في '+r.order+' · '+r.item+(r.res?' — '+r.res:''));const el=document.getElementById('mclink');if(el)el.innerHTML=mcLinkHtml(x)}catch(e){mcToast('⚠ '+e.message)}
 }
 function mcToast(m){let d=document.getElementById('mctoast');if(!d){d=document.createElement('div');d.id='mctoast';d.style.cssText='position:fixed;bottom:14px;left:14px;right:14px;max-width:520px;margin:auto;background:#2f4a3a;color:#fff;padding:10px 12px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 14px #0004;white-space:pre-wrap';document.body.appendChild(d)}d.textContent=m;clearTimeout(window._mcT);window._mcT=setTimeout(()=>{try{d.remove()}catch(e){}},9000)}
-async function mcApplyAndTell(rec){if(!rec)return null;try{const r=await mcApply(rec);
- try{const el=document.getElementById('mclink');if(el)el.textContent=mcLinkText(rec)}catch(e){}
- mcToast(r.ok?('✅ النتيجة اتسجلت في أمر التحميل '+r.order+':\n'+r.items.join(' · ')+(r.res?' — '+r.res:' — من غير نتيجة')+(r.cno?' · شهادة '+r.cno:'')+(r.kept&&r.kept.length?'\nسيبت زي ما هي: '+r.kept.join(' / '):'')+(r.skip&&r.skip.length?'\nفيهم شهادتين قبل كده: '+r.skip.join(' / '):'')):('⚠ '+r.msg));
- return r}catch(e){mcToast('⚠ تعذر الربط بأمر التحميل: '+e.message);return {ok:false,msg:e.message}}}
+async function mcApplyAndTell(rec){
+ if(!rec)return null;
+ try{
+  const r=await mcApply(rec);
+  mcToast(r.ok?('✅ النتيجة اتسجلت في أمر التحميل '+r.order+':\n'+r.items.join(' · ')+(r.res?' — '+r.res:' — من غير نتيجة')+(r.cno?' · شهادة '+r.cno:'')):('⏳ مش هيتسجل أوتوماتيك: '+r.msg+(r.target?'\nالمكان المتوقع: '+r.target:'')+'\nافتح الشهادة واربطها بإيدك من الزرار اللي تحت.'));
+  const el=document.getElementById('mclink');if(el)el.innerHTML=mcLinkHtml(rec);
+  return r;
+ }catch(e){mcToast('⚠ تعذر الربط بأمر التحميل: '+e.message);return {ok:false,msg:e.message}}
+}
 function mrlcHtml(x){const v=x.data.v,td='border:1px solid #444;padding:4px 6px;vertical-align:top',rows=x.data.rows||[],C=mrlcCalc(v,rows),cl=t=>esc((t||'').replace(/\s*\[\d+\]$/,''));
  const grp=(title,keys)=>{const fl=MC_HEAD.filter(h=>keys.includes(h[0]));return `<table style="width:100%;border-collapse:collapse;margin-bottom:8px"><tr><td style="${td};background:#e8e8e8" colspan="4"><b>${title}</b></td></tr>`+fl.reduce((a,h,i,arr)=>i%2?a:a.concat([arr.slice(i,i+2)]),[]).map(p=>'<tr>'+p.map(([k,l])=>`<td style="${td};background:#f3f3f3;width:18%"><b>${esc(l.split(' (')[0])}</b></td><td style="${td};width:32%">${cl(v['h_'+k])}</td>`).join('')+(p.length<2?`<td style="${td}" colspan="2"></td>`:'')+'</tr>').join('')+'</table>'};
  return `<table style="width:100%;border-collapse:collapse;margin-bottom:8px"><tr><td style="${td};width:22%;text-align:center"><img src="${LOGO}" style="height:48px"></td><td style="${td};text-align:center"><b>بستانا للصناعات الغذائية</b><br>إدارة الجودة<br><b style="font-size:16px">شهادة تحليل متبقيات المبيدات</b></td><td style="${td};width:26%;font-size:12px">الرقم التسلسلي: ${esc(x.data.serial)}</td></tr></table>
@@ -1172,7 +1203,7 @@ function mrlcHtml(x){const v=x.data.v,td='border:1px solid #444;padding:4px 6px;
  <table style="width:100%;border-collapse:collapse;margin-bottom:8px">${v.h_concl?`<tr><td style="${td};background:#f3f3f3;width:18%"><b>خلاصة المعمل</b></td><td style="${td}">${esc(v.h_concl)}</td></tr>`:''}<tr><td style="${td};background:#f3f3f3;width:18%"><b>القرار</b></td><td style="${td}"><b>${esc(v.h_dec||'')}</b></td></tr>${v.h_mgr?`<tr><td style="${td};background:#f3f3f3"><b>Lab Manager</b></td><td style="${td}">${esc(v.h_mgr)}</td></tr>`:''}${v.h_dir?`<tr><td style="${td};background:#f3f3f3"><b>Managing Director</b></td><td style="${td}">${esc(v.h_dir)}</td></tr>`:''}${v.h_notes?`<tr><td style="${td};background:#f3f3f3"><b>ملاحظات</b></td><td style="${td}">${esc(v.h_notes)}</td></tr>`:''}</table>`}
 function mrlcView(id){const x=DB.records.find(r=>r.id==id);if(!x)return;const list=fl(x);
  show(`<div class="row"><b style="flex:1">${esc(x.data.serial)}</b>${mrlcDestBadge(x.data.v,x.data.rows||[])} ${tag(x.status)}</div><div style="max-height:52vh;overflow:auto;background:#fff;padding:8px;border:1px solid #ddd;font-size:13px">${mrlcHtml(x)}</div>
- <div class="muted" id="mclink" style="font-size:12px;margin:6px 0">${esc(mcLinkText(x))}</div><div class="row" style="margin-bottom:6px"><button class="btn alt" onclick="mcApplyAndTell(DB.records.find(r=>r.id=='${id}'))">تسجيل النتيجة في أمر التحميل</button></div>
+ <div id="mclink" style="font-size:12px;margin:6px 0">${mcLinkHtml(x)}</div>
  <h4>الشهادة الأصلية (ملف)</h4><div>${list.map(f=>`<div class="row" style="padding:4px 0"><span style="flex:1">📎 ${esc(f.name)} <span class="muted">${fmtSize(f.size)}</span></span>${canPrev(f.name)?`<button class="btn" onclick="prev('${f.id}')">فتح</button>`:''}<button class="btn alt" onclick="dl('${f.id}')">تنزيل الأصل</button></div>`).join('')||'<p class="muted">مفيش ملف مرفوع</p>'}</div>
  <input type="file" id="fi" accept=".pdf,.png,.jpg,.jpeg,.xlsx,.xls,.csv,.doc,.docx" onchange="upload('${id}')"><p class="muted" id="upmsg">الحد الأقصى ${MAXMB}MB.</p>
  <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn" onclick="mrlcPrint('${id}')">طباعة / PDF</button><button class="btn alt" onclick="mrlcForm('${id}')">تعديل</button><button class="btn alt" id="del" onclick="del('${id}')">حذف</button><button class="btn alt" onclick="hide()">إغلاق</button></div>`)}
