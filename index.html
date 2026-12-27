@@ -1048,7 +1048,7 @@ function mcFileSafe(s){return String(s||'').replace(/[\\\/:*?"<>|]+/g,'-').repla
 function mcXlRows(cls){
  const recs=mrlcRecs().filter(x=>typeof cls!=='function'||cls(x)).slice().sort((a,b)=>String(a.data.serial).localeCompare(String(b.data.serial)));
  const out=[MC_XL_COLS.map(c=>c[0])];
- recs.forEach(x=>{const v=x.data.v||{},rows=x.data.rows||[],C=mrlcCalc(v,rows),fd=mcIsFD(v),stp=mcSampleType(x),typeTxt=MC_TN[stp.t]||'مش محدد',noteAdd=stp.conflict?' · نوع العينة في الشهادة: '+(stp.ft=='raw'?'خام':'نهائي')+' — اتصنّف '+(stp.lt=='raw'?'خام':'نهائي')+' حسب رقم التشغيلة':'';
+ recs.forEach(x=>{const v=x.data.v||{},rows=x.data.rows||[],C=mrlcCalc(v,rows),fd=mcIsFD(v),stp=mcSampleType(x),typeTxt=MC_TN[stp.t]!==undefined?MC_TN[stp.t]:'',noteAdd=stp.conflict?' · نوع العينة في الشهادة: '+(stp.ft=='raw'?'خام':'نهائي')+' — اتصنّف '+(stp.lt=='raw'?'خام':'نهائي')+' حسب رقم التشغيلة':'';
   const stL={pass:'approved',fail:'reject',unk:'مش معروف','':''};
   rows.forEach((r,i)=>{const o=C.rows[i]||{};
    const sub=mrlSubSt(r),subTxt=sub.s=='pass'?'معتمدة':sub.s=='fail'?'غير معتمدة':(sub.list.length?'قيد الدراسة':'مفيش بيانات اعتماد');
