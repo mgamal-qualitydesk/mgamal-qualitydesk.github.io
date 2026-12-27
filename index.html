@@ -1094,7 +1094,7 @@ function mcLabRows(pred){
 function mcLabBytes(pred){const rows=mcLabRows(pred);const enc=new TextEncoder();
  const files=[{name:'[Content_Types].xml',data:enc.encode(XL_CT)},{name:'_rels/.rels',data:enc.encode(XL_RELS)},{name:'xl/workbook.xml',data:enc.encode(XL_WB_LAB)},{name:'xl/_rels/workbook.xml.rels',data:enc.encode(XL_WBR)},{name:'xl/styles.xml',data:enc.encode(XL_ST)},{name:'xl/worksheets/sheet1.xml',data:enc.encode(xlSheetXml(rows,MC_LAB_COLS.map(c=>c[1])))}];
  return {bytes:xlZip(files),rows:rows.length,certs:mrlcRecs().filter(x=>typeof pred!=='function'||pred(x)).length}}
-function mcXlsxLabOne(cls,label,fileBase){try{const b=mcLabBytes(x=>mcSampleType(x).t===cls);xlDownload(b,fileBase+'-'+today()+'.xlsx');mcToast('اتصدّر '+label+' بأعمدة ملف المتبقيات: '+b.certs+' شهادة / '+Math.max(0,b.rows-1)+' صف')}catch(e){alert('تعذر التصدير: '+e.message)}}
+async function mcXlsxLabOne(cls,label,fileBase){try{await mrlLoad()}catch(e){}try{const b=mcLabBytes(x=>mcSampleType(x).t===cls);xlDownload(b,fileBase+'-'+today()+'.xlsx');mcToast('اتصدّر '+label+' بأعمدة ملف المتبقيات: '+b.certs+' شهادة / '+Math.max(0,b.rows-1)+' صف')}catch(e){alert('تعذر التصدير: '+e.message)}}
 function mcXlsxOne(cls,label,fileBase){try{const b=mcXlsxBytes(x=>mcSampleType(x).t===cls);xlDownload(b,fileBase+'-'+today()+'.xlsx');mcToast('اتصدّر '+label+': '+b.certs+' شهادة / '+Math.max(0,b.rows-1)+' صف')}catch(e){alert('تعذر التصدير: '+e.message)}}
 function mcXlsxRaw(){mcXlsxLabOne('raw','raw','شهادات-raw')}
 function mcXlsxFinal(){mcXlsxLabOne('final','final','شهادات-final')}
