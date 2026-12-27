@@ -1078,9 +1078,26 @@ function mcXlsxBytes(pred){const rows=mcXlRows(pred);const enc=new TextEncoder()
  return {bytes:xlZip(files),rows:rows.length,certs:mrlcRecs().filter(x=>typeof pred!=='function'||pred(x)).length}}
 function xlDownload(b,name){const blob=new Blob([b.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2500)}
 function mcXlsx(){try{const b=mcXlsxBytes(null);xlDownload(b,'شهادات-التحليل-'+today()+'.xlsx');mcToast('اتصدّر شامل: '+b.certs+' شهادة / '+Math.max(0,b.rows-1)+' صف')}catch(e){alert('تعذر التصدير: '+e.message)}}
+const MC_LAB_COLS=[['Product',28.14],['Lot / Batch ',23.29],['Certificate Number',23.29],['Date received',17.57],['Analysis type',19],['Substance',32.57],['results',22.14],['Eu Approval',15.71],['EU.MRL',13.14],['EU\nStatus\n( Accepted -  Reject )',19.71],['FD EU MRL',13],['Status\n( Accepted -  Reject )',13],['FDA.MRL\nWet Base',13.14],['FDA wet base\nStatus\n( Accepted -  Reject )',19.71],['FD FDA MRL',13],['Status\n( Accepted -  Reject )2',13],['Other',17.71]];
+const XL_WB_LAB=XL_WB.replace('شهادات التحليل','Strawberry 2025-2026');
+function mcLabRows(pred){
+ const recs=mrlcRecs().filter(x=>typeof pred!=='function'||pred(x)).slice().sort((a,b)=>String(a.data.serial).localeCompare(String(b.data.serial)));
+ const out=[MC_LAB_COLS.map(c=>c[0])];
+ const ST={pass:'Accepted',fail:'Reject'};
+ const num=v=>{if(v==null||String(v).trim()==='')return '';const s=String(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?parseFloat(s):s};
+ recs.forEach(x=>{const v=x.data.v||{},rows=x.data.rows||[],C=mrlcCalc(v,rows),fd=mcIsFD(v),stp=mcSampleType(x),lab=stp.t==='raw'?'Raw':(stp.t==='final'?'Final':'');
+  const base=[String(v.h_samp||v.h_prod||'').replace(/\s*\[\d+\]$/,''),String(v.h_lot||''),String(v.h_cno||''),String(v.h_recv||''),'pesticides'];
+  if(!rows.length){out.push(base.concat(['','','','','','','','','','','','',lab]));return}
+  rows.forEach((r,i)=>{const o=C.rows[i]||{},sub=mrlSubSt(r);
+   out.push(base.concat([String(r.p||''),num(r.res),(sub.s=='pass'?'Approved':(sub.s=='fail'?'Not approved':'')),num(r.eu),(ST[o.eu.s]||''),(fd?num(fdDiv(r.eu)):''),(fd?(ST[o.fdeu.s]||''):''),num(r.us),(ST[o.us.s]||''),(fd?num(fdDiv(r.us)):''),(fd?(ST[o.fdus.s]||''):''),lab]))})});
+ return out}
+function mcLabBytes(pred){const rows=mcLabRows(pred);const enc=new TextEncoder();
+ const files=[{name:'[Content_Types].xml',data:enc.encode(XL_CT)},{name:'_rels/.rels',data:enc.encode(XL_RELS)},{name:'xl/workbook.xml',data:enc.encode(XL_WB_LAB)},{name:'xl/_rels/workbook.xml.rels',data:enc.encode(XL_WBR)},{name:'xl/styles.xml',data:enc.encode(XL_ST)},{name:'xl/worksheets/sheet1.xml',data:enc.encode(xlSheetXml(rows,MC_LAB_COLS.map(c=>c[1])))}];
+ return {bytes:xlZip(files),rows:rows.length,certs:mrlcRecs().filter(x=>typeof pred!=='function'||pred(x)).length}}
+function mcXlsxLabOne(cls,label,fileBase){try{const b=mcLabBytes(x=>mcSampleType(x).t===cls);xlDownload(b,fileBase+'-'+today()+'.xlsx');mcToast('اتصدّر '+label+' بأعمدة ملف المتبقيات: '+b.certs+' شهادة / '+Math.max(0,b.rows-1)+' صف')}catch(e){alert('تعذر التصدير: '+e.message)}}
 function mcXlsxOne(cls,label,fileBase){try{const b=mcXlsxBytes(x=>mcSampleType(x).t===cls);xlDownload(b,fileBase+'-'+today()+'.xlsx');mcToast('اتصدّر '+label+': '+b.certs+' شهادة / '+Math.max(0,b.rows-1)+' صف')}catch(e){alert('تعذر التصدير: '+e.message)}}
-function mcXlsxRaw(){mcXlsxOne('raw','raw','شهادات-raw')}
-function mcXlsxFinal(){mcXlsxOne('final','final','شهادات-final')}
+function mcXlsxRaw(){mcXlsxLabOne('raw','raw','شهادات-raw')}
+function mcXlsxFinal(){mcXlsxLabOne('final','final','شهادات-final')}
 function mcXlsxNone(){mcXlsxOne('','بدون نوع','شهادات-بدون-نوع')}
 function mcXlsx3(){try{
  const G=[['raw','raw'],['final','final'],['','بدون نوع']];
