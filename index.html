@@ -1042,13 +1042,13 @@ const XL_ST='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet 
 const MC_XL_COLS=[['رقم الشهادة',16],['المعمل',12],['تاريخ الاستلام',12],['تاريخ التقرير',12],['اسم العينة',22],['رقم اللوط',14],['وصف العينة (FD)',26],['نوع العينة',12],['الوجهة',16],['أمر الشغل / الحاوية',16],['اسم المبيد',22],['النتيجة',10],['الوحدة',9],['LOQ',9],['حد EU',9],['FD EU',9],['حد US',9],['FD FDA',9],['حد GSO',9],['المادة الفعالة معتمدة في EU',14],['قرار EU',11],['قرار US',11],['قرار GSO',11],['القرار الكلي',12],['حالة الاعتماد',13],['ملاحظات',40]];
 const xlNum=v=>{const t=String(v==null?'':v).trim();return /^-?\d+(\.\d+)?$/.test(t)?parseFloat(t):null};
 const MC_RX_RAW=/(^|[^a-z])raw([^a-z]|$)/i,MC_RX_FIN=/(^|[^a-z])final([^a-z]|$)/i,MC_TN={raw:'Raw',final:'Final','':''};
-function mcSampleType(x){const v=(x&&x.data&&x.data.v)||{},lot=String(v.h_lot||'');const lt=MC_RX_RAW.test(lot)?'raw':(MC_RX_FIN.test(lot)?'final':'');const f=String(v.h_ntype||'').trim();const ft=/raw|خام/i.test(f)?'raw':(/final|نهائي/i.test(f)?'final':'');return {t:lt||ft,lt,ft,conflict:!!(lt&&ft&&lt!=ft)}}
+function mcSampleType(x){const v=(x&&x.data&&x.data.v)||{},lot=String(v.h_lot||''),bat=String(v.h_batch||'');const pick=t=>MC_RX_RAW.test(t)?'raw':(MC_RX_FIN.test(t)?'final':'');const lt=pick(lot),bt=pick(bat);const f=String(v.h_ntype||'').trim();const ft=/raw|خام/i.test(f)?'raw':(/final|نهائي/i.test(f)?'final':'');const t=lt||bt||ft;return {t,lt,bt,ft,src:lt?'lot':(bt?'batch':(ft?'field':'')),conflict:!!(((lt||bt)&&ft&&(lt||bt)!=ft)||(lt&&bt&&lt!=bt))}}
 function mcProdName(x){const v=(x&&x.data&&x.data.v)||{};let p=String(v.h_prod||'').replace(/\s*\[\d+\]\s*$/,'').trim();if(!p)return '';const parts=p.split('|').map(z=>z.trim()).filter(Boolean);let n=parts.length>1?parts[parts.length-1]:parts[0];n=n.replace(/^\([a-z0-9]+\)\s*/i,'').trim();return n||p}
 function mcFileSafe(s){return String(s||'').replace(/[\\\/:*?"<>|]+/g,'-').replace(/\s+/g,' ').trim().slice(0,40)}
 function mcXlRows(cls){
  const recs=mrlcRecs().filter(x=>typeof cls!=='function'||cls(x)).slice().sort((a,b)=>String(a.data.serial).localeCompare(String(b.data.serial)));
  const out=[MC_XL_COLS.map(c=>c[0])];
- recs.forEach(x=>{const v=x.data.v||{},rows=x.data.rows||[],C=mrlcCalc(v,rows),fd=mcIsFD(v),stp=mcSampleType(x),typeTxt=MC_TN[stp.t]!==undefined?MC_TN[stp.t]:'',noteAdd=stp.conflict?' · نوع العينة في الشهادة: '+(stp.ft=='raw'?'خام':'نهائي')+' — اتصنّف '+(stp.lt=='raw'?'خام':'نهائي')+' حسب رقم التشغيلة':'';
+ recs.forEach(x=>{const v=x.data.v||{},rows=x.data.rows||[],C=mrlcCalc(v,rows),fd=mcIsFD(v),stp=mcSampleType(x),typeTxt=MC_TN[stp.t]!==undefined?MC_TN[stp.t]:'',noteAdd=stp.conflict?' · نوع العينة في الخانة: '+((stp.ft||stp.lt)=='raw'?'Raw':'Final')+' — اتصنّف '+(stp.t=='raw'?'Raw':'Final')+' حسب '+(stp.src=='lot'?'رقم التشغيلة':'رقم الباتش'):'';
   const stL={pass:'approved',fail:'reject',unk:'مش معروف','':''};
   rows.forEach((r,i)=>{const o=C.rows[i]||{};
    const sub=mrlSubSt(r),subTxt=sub.s=='pass'?'معتمدة':sub.s=='fail'?'غير معتمدة':(sub.list.length?'قيد الدراسة':'مفيش بيانات اعتماد');
