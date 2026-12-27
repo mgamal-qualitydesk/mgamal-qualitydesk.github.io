@@ -1047,7 +1047,7 @@ function mcXlRows(){
  recs.forEach(x=>{const v=x.data.v||{},rows=x.data.rows||[],C=mrlcCalc(v,rows),fd=mcIsFD(v);
   const stL={pass:'approved',fail:'reject',unk:'مش معروف','':''};
   rows.forEach((r,i)=>{const o=C.rows[i]||{};
-   const sub=mrlSubSt(r),subTxt=sub.s=='pass'?'معتمدة':sub.s=='fail'?'غير معتمدة':(sub.list.length?'قيد الدراسة':'');
+   const sub=mrlSubSt(r),subTxt=sub.s=='pass'?'معتمدة':sub.s=='fail'?'غير معتمدة':(sub.list.length?'قيد الدراسة':'مفيش بيانات اعتماد');
    const dec=k=>stL[(fd&&(k=='eu'||k=='us')?(k=='eu'?o.fdeu:o.fdus):o[k]||{}).s||'']||'';
    const num=(val)=>{const n=xlNum(val);return n==null?(String(val==null?'':val).trim()==''?'':String(val).trim()):n};
    out.push([
